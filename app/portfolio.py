@@ -1,6 +1,8 @@
 """Portfolios: cash, buy and sell (Abd)."""
 from decimal import Decimal, InvalidOperation
 
+import prices
+
 MONEY = Decimal("0.01")
 
 
@@ -290,13 +292,29 @@ def sell(conn, pid):
     print(f"Sold {shares} x {symbol} at {price:,.2f} for {income:,.2f}.")
 
 
+def holding_history(conn, pid):
+    """Pick one of the stocks in this portfolio and show its price history."""
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT symbol FROM Holds WHERE portfolio_id = %s ORDER BY symbol", (pid,))
+        symbols = [r[0] for r in cur.fetchall()]
+    if not symbols:
+        print("No stocks held yet.")
+        return
+    print("Stocks in this portfolio: " + ", ".join(symbols))
+    symbol = input("Which stock? ").strip().upper()
+    if symbol not in symbols:
+        print("That stock is not in this portfolio.")
+        return
+    prices.show_history(conn, symbol)
+
+
 # ---------- menus ----------
 def portfolio_menu(conn, user, pid):
     while True:
         view_portfolio(conn, pid)
         print(
             "\n1. Deposit cash\n2. Withdraw cash\n3. Move cash to another portfolio\n"
-            "4. Buy stock\n5. Sell stock\n6. Recent transactions\n0. Back"
+            "4. Buy stock\n5. Sell stock\n6. Recent transactions\n7. Price history of a holding\n0. Back"
         )
         choice = input("Choose: ").strip()
         if choice == "0":
@@ -313,6 +331,8 @@ def portfolio_menu(conn, user, pid):
             sell(conn, pid)
         elif choice == "6":
             show_transactions(conn, pid)
+        elif choice == "7":
+            holding_history(conn, pid)
         else:
             print("Please pick a number from the list.")
 
