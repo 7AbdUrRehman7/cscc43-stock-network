@@ -144,8 +144,9 @@ def pick_range(conn, symbol):
     return None
 
 
-def show_history(conn):
-    symbol = input("Stock symbol: ").strip().upper()
+def show_history(conn, symbol=None):
+    if symbol is None:
+        symbol = input("Stock symbol: ").strip().upper()
     if not symbol:
         return
     chosen = pick_range(conn, symbol)
