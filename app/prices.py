@@ -6,6 +6,7 @@ DailyPrice, so every view already shows both together.
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+import cache
 import plotting
 
 # Menu choice -> (label, SQL interval). Counted back from the stock's latest date.
@@ -103,6 +104,8 @@ def add_price(conn):
         added = cur.fetchone() is not None
     if added:
         print(f"Saved the price for {symbol} on {day}.")
+        print("Updating the saved statistics (a few seconds)...")
+        cache.refresh_returns(conn)
     else:
         print(f"{symbol} already has a price for {day}. Only one price per stock per day.")
 
