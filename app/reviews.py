@@ -1,5 +1,5 @@
-from db import lists_db
-from db import reviews_db
+from reqs import lists_db
+from reqs import reviews_db
 import terminal_ui
 
 

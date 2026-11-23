@@ -4,7 +4,7 @@ To add a menu: write a file in app/ with a function  menu(conn, user)
 then add one line to MENUS below. Do not edit other people's files.
 """
 import importlib
-import db
+from reqs import db
 import auth
 
 # (menu label, module name). The module must have: menu(conn, user)

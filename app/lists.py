@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from db import lists_db
+from reqs import lists_db
 import prices
 import reviews
 import terminal_ui
