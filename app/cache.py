@@ -12,6 +12,9 @@ def refresh_returns(conn):
         with conn, conn.cursor() as cur:
             cur.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY DailyReturn")
             cur.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY MarketReturn")
+            # old saved statistics are no longer correct once a price is added
+            cur.execute("DELETE FROM StockPairStatCache")
+            cur.execute("DELETE FROM StockStatCache")
         return True
     except psycopg2.errors.UndefinedTable:
         conn.rollback()  # the speed-up (db/speedup.sql) has not been installed
