@@ -1,3 +1,6 @@
+from collections import defaultdict
+from decimal import Decimal
+
 def _exists(conn, sql, params):
     with conn, conn.cursor() as cur:
         cur.execute(sql, params)
@@ -31,54 +34,83 @@ def get_list_header(conn, list_id, user_id):
         return cur.fetchone()
 
 
+def _compute_list_values(cur, list_ids):
+    """Return dict[list_id -> Decimal total value] (total value of a stock holding in a list) using latest close prices."""
+    if not list_ids:
+        return {}
+
+    cur.execute(
+        """
+        SELECT DISTINCT ON (d.symbol) d.symbol, d.close
+        FROM DailyPrice d
+        JOIN Contains c ON c.symbol = d.symbol
+        WHERE c.list_id = ANY(%s)
+        ORDER BY d.symbol, d.date DESC
+        """,
+        (list_ids,),
+    )
+    latest_prices = dict(cur.fetchall())
+
+    cur.execute(
+        """
+        SELECT list_id, symbol, shares
+        FROM Contains
+        WHERE list_id = ANY(%s)
+        """,
+        (list_ids,),
+    )
+    values = defaultdict(Decimal)
+    for lid, symbol, shares in cur.fetchall():
+        price = latest_prices.get(symbol)
+        if price is not None:
+            values[lid] += shares * price
+
+    return values
+
+
 def get_my_lists(conn, user_id):
     with conn, conn.cursor() as cur:
         cur.execute(
             """
-            SELECT sl.list_id,
-                   sl.name,
-                   sl.is_public,
-                   COUNT(f.user_id1) AS shared_count,
-                   COALESCE((
-                       SELECT SUM(c.shares * lp.close)
-                       FROM Contains c
-                       LEFT JOIN LATERAL (
-                           SELECT close FROM DailyPrice d
-                           WHERE d.symbol = c.symbol ORDER BY date DESC LIMIT 1
-                       ) lp ON TRUE
-                       WHERE c.list_id = sl.list_id
-                   ), 0) AS stock_value
-            FROM StockList sl
-            LEFT JOIN SharedWith sw
-                   ON sw.list_id = sl.list_id
-            LEFT JOIN Friends f
-                   ON (f.user_id1 = LEAST(sl.user_id, sw.user_id)
-                   AND f.user_id2 = GREATEST(sl.user_id, sw.user_id))
-            WHERE sl.user_id = %s
-            GROUP BY sl.list_id, sl.name, sl.is_public
-            ORDER BY sl.list_id
+            SELECT list_id, name, is_public
+            FROM StockList
+            WHERE user_id = %s
+            ORDER BY list_id
             """,
             (user_id,),
         )
-        return cur.fetchall()
+        lists = cur.fetchall()
+        if not lists:
+            return []
+
+        list_ids = [row[0] for row in lists]
+
+        cur.execute(
+            """
+            SELECT sw.list_id, COUNT(*)
+            FROM SharedWith sw
+            JOIN Friends f
+              ON f.user_id1 = LEAST(%s, sw.user_id)
+             AND f.user_id2 = GREATEST(%s, sw.user_id)
+            WHERE sw.list_id = ANY(%s)
+            GROUP BY sw.list_id
+            """,
+            (user_id, user_id, list_ids),
+        )
+        shared_counts = dict(cur.fetchall())
+        values = _compute_list_values(cur, list_ids)
+
+    return [
+        (lid, name, is_public, shared_counts.get(lid, 0), values.get(lid, Decimal(0)))
+        for lid, name, is_public in lists
+    ]
 
 
 def get_shared_lists(conn, user_id):
     with conn, conn.cursor() as cur:
         cur.execute(
             """
-            SELECT sl.list_id,
-                   sl.name,
-                   a.username,
-                   COALESCE((
-                       SELECT SUM(c.shares * lp.close)
-                       FROM Contains c
-                       LEFT JOIN LATERAL (
-                           SELECT close FROM DailyPrice d
-                           WHERE d.symbol = c.symbol ORDER BY date DESC LIMIT 1
-                       ) lp ON TRUE
-                       WHERE c.list_id = sl.list_id
-                   ), 0) AS stock_value
+            SELECT sl.list_id, sl.name, a.username
             FROM StockList sl
             JOIN SharedWith sw ON sw.list_id = sl.list_id
             JOIN Account a     ON a.user_id = sl.user_id
@@ -90,32 +122,39 @@ def get_shared_lists(conn, user_id):
             """,
             (user_id, user_id, user_id),
         )
-        return cur.fetchall()
+        lists = cur.fetchall()
+        if not lists:
+            return []
+
+        values = _compute_list_values(cur, [row[0] for row in lists])
+
+    return [
+        (lid, name, username, values.get(lid, Decimal(0)))
+        for lid, name, username in lists
+    ]
 
 
 def get_public_lists(conn):
     with conn, conn.cursor() as cur:
         cur.execute(
             """
-            SELECT sl.list_id,
-                   sl.name,
-                   a.username,
-                   COALESCE((
-                       SELECT SUM(c.shares * lp.close)
-                       FROM Contains c
-                       LEFT JOIN LATERAL (
-                           SELECT close FROM DailyPrice d
-                           WHERE d.symbol = c.symbol ORDER BY date DESC LIMIT 1
-                       ) lp ON TRUE
-                       WHERE c.list_id = sl.list_id
-                   ), 0) AS stock_value
+            SELECT sl.list_id, sl.name, a.username
             FROM StockList sl
             JOIN Account a ON a.user_id = sl.user_id
             WHERE sl.is_public = TRUE
             ORDER BY sl.list_id
             """
         )
-        return cur.fetchall()
+        lists = cur.fetchall()
+        if not lists:
+            return []
+
+        values = _compute_list_values(cur, [row[0] for row in lists])
+
+    return [
+        (lid, name, username, values.get(lid, Decimal(0)))
+        for lid, name, username in lists
+    ]
 
 
 def get_shared_friends(conn, list_id, owner_id):

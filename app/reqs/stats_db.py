@@ -112,7 +112,7 @@ def _compute_and_cache_single_stats(conn, missing_symbols, start_date, end_date)
 
 
 def _compute_and_cache_pair_stats(conn, missing_pairs, start_date, end_date):
-    """Compute pairwise covariance and correlation matrices and cache."""
+    """Compute covariance and correlation matrices"""
     if not missing_pairs:
         return
 
@@ -167,12 +167,8 @@ def _compute_and_cache_pair_stats(conn, missing_pairs, start_date, end_date):
 
 def get_collection_statistics(conn, symbols, start_date, end_date):
     """
-    Fetch (and compute/cache if missing) COV, Beta, Covariance, and Correlation
-    for a sorted list of unique symbols over [start_date, end_date].
-
-    Returns (single_stats, pair_stats):
-      - single_stats: dict[symbol -> (cov, beta, sample_days)]
-      - pair_stats:   dict[(sym_a, sym_b) -> (covariance, correlation, sample_days)] with sym_a <= sym_b
+    Fetch COV, Beta, Covariance, and Correlation for each stock in symbols over the given date
+    Cache result if missing
     """
     clean_symbols = sorted(set(symbols))
     if not clean_symbols:
