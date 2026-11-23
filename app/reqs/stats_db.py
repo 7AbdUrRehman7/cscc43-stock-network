@@ -2,38 +2,6 @@ import math
 import pandas as pd
 
 
-# TODO: Delete this after running
-def ensure_cache_tables(conn):
-    with conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            CREATE TABLE IF NOT EXISTS StockStatCache (
-                symbol      VARCHAR(20) NOT NULL REFERENCES Stock(symbol) ON DELETE CASCADE,
-                start_date  DATE NOT NULL,
-                end_date    DATE NOT NULL,
-                cov         DOUBLE PRECISION,
-                beta        DOUBLE PRECISION,
-                sample_days INT NOT NULL,
-                computed_at TIMESTAMP NOT NULL DEFAULT now(),
-                PRIMARY KEY (symbol, start_date, end_date)
-            );
-
-            CREATE TABLE IF NOT EXISTS StockPairStatCache (
-                symbol_a    VARCHAR(20) NOT NULL REFERENCES Stock(symbol) ON DELETE CASCADE,
-                symbol_b    VARCHAR(20) NOT NULL REFERENCES Stock(symbol) ON DELETE CASCADE,
-                start_date  DATE NOT NULL,
-                end_date    DATE NOT NULL,
-                covariance  DOUBLE PRECISION,
-                correlation DOUBLE PRECISION,
-                sample_days INT NOT NULL,
-                computed_at TIMESTAMP NOT NULL DEFAULT now(),
-                PRIMARY KEY (symbol_a, symbol_b, start_date, end_date),
-                CHECK (symbol_a <= symbol_b)
-            );
-            """
-        )
-
-
 def get_date_bounds(conn):
     """Return (min_date, max_date) available in DailyPrice, or (None, None)."""
     with conn, conn.cursor() as cur:
@@ -206,7 +174,6 @@ def get_collection_statistics(conn, symbols, start_date, end_date):
       - single_stats: dict[symbol -> (cov, beta, sample_days)]
       - pair_stats:   dict[(sym_a, sym_b) -> (covariance, correlation, sample_days)] with sym_a <= sym_b
     """
-    ensure_cache_tables(conn)
     clean_symbols = sorted(set(symbols))
     if not clean_symbols:
         return {}, {}
