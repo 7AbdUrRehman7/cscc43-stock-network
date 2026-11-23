@@ -80,3 +80,25 @@ CREATE TABLE FriendRequest (
     PRIMARY KEY (sender_id, receiver_id),
     CHECK (sender_id <> receiver_id)
 );
+CREATE TABLE IF NOT EXISTS StockStatCache (
+    symbol      VARCHAR(20) NOT NULL REFERENCES Stock(symbol) ON DELETE CASCADE,
+    start_date  DATE NOT NULL,
+    end_date    DATE NOT NULL,
+    cov         DOUBLE PRECISION,
+    beta        DOUBLE PRECISION,
+    sample_days INT NOT NULL,
+    computed_at TIMESTAMP NOT NULL DEFAULT now(),
+    PRIMARY KEY (symbol, start_date, end_date)
+);
+CREATE TABLE IF NOT EXISTS StockPairStatCache (
+    symbol_a    VARCHAR(20) NOT NULL REFERENCES Stock(symbol) ON DELETE CASCADE,
+    symbol_b    VARCHAR(20) NOT NULL REFERENCES Stock(symbol) ON DELETE CASCADE,
+    start_date  DATE NOT NULL,
+    end_date    DATE NOT NULL,
+    covariance  DOUBLE PRECISION,
+    correlation DOUBLE PRECISION,
+    sample_days INT NOT NULL,
+    computed_at TIMESTAMP NOT NULL DEFAULT now(),
+    PRIMARY KEY (symbol_a, symbol_b, start_date, end_date),
+    CHECK (symbol_a <= symbol_b)
+);

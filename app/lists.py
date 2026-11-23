@@ -3,6 +3,7 @@ from decimal import Decimal
 from reqs import lists_db
 import prices
 import reviews
+import stats
 import terminal_ui
 
 
@@ -191,6 +192,17 @@ def list_history(conn, list_id):
     return ""
 
 
+def list_statistics(conn, user, list_id):
+    """Display COV, Beta, covariance, and correlation matrices for stocks in this list."""
+    header = lists_db.get_list_header(conn, list_id, user["user_id"])
+    if header is None:
+        return "List not found."
+
+    list_name = header[0]
+    symbols = lists_db.get_list_symbols(conn, list_id)
+    return stats.show_collection_stats(conn, list_name, symbols)
+
+
 # ---------- Sharing ----------
 def _make_public(conn, user, list_id, list_name):
     lists_db.set_list_visibility(conn, list_id, user["user_id"], True)
@@ -312,8 +324,9 @@ def list_menu(conn, user, list_id):
             print("2. Remove stock")
             print("3. Visibility & friend sharing")
             print("4. Price history of a stock")
-            print("5. Reviews")
-            print("6. Delete stock list")
+            print("5. Stock statistics")
+            print("6. Reviews")
+            print("7. Delete stock list")
             print("0. Back")
             choice = input("Choose: ").strip()
             if choice == "0":
@@ -327,8 +340,10 @@ def list_menu(conn, user, list_id):
             elif choice == "4":
                 message = list_history(conn, list_id)
             elif choice == "5":
-                message = reviews.reviews_menu(conn, user, list_id)
+                message = list_statistics(conn, user, list_id)
             elif choice == "6":
+                message = reviews.reviews_menu(conn, user, list_id)
+            elif choice == "7":
                 deleted, message = delete_list(conn, user, list_id)
                 if deleted:
                     return message
@@ -336,7 +351,8 @@ def list_menu(conn, user, list_id):
                 message = "Please pick a number from the list."
         else:
             print("\n1. Price history of a stock")
-            print("2. Reviews")
+            print("2. Stock statistics")
+            print("3. Reviews")
             print("0. Back")
             choice = input("Choose: ").strip()
             if choice == "0":
@@ -344,6 +360,8 @@ def list_menu(conn, user, list_id):
             elif choice == "1":
                 message = list_history(conn, list_id)
             elif choice == "2":
+                message = list_statistics(conn, user, list_id)
+            elif choice == "3":
                 message = reviews.reviews_menu(conn, user, list_id)
             else:
                 message = "Please pick a number from the list."
