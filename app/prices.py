@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 
 import cache
 import plotting
+import terminal_ui
 
 # Menu choice -> (label, SQL interval). Counted back from the stock's latest date.
 INTERVALS = {
@@ -23,28 +24,25 @@ def ask_price(label):
     try:
         value = Decimal(input(f"{label}: ").strip())
     except InvalidOperation:
-        print("Please enter a number, like 150.25.")
-        return None
+        return None, "Please enter a number, like 150.25."
     if value <= 0:
-        print("The price must be more than 0.")
-        return None
-    return value
+        return None, "The price must be more than 0."
+    return value, ""
 
 
 def ask_date(label):
     text = input(f"{label} (YYYY-MM-DD): ").strip()
     try:
-        return datetime.strptime(text, "%Y-%m-%d").date()
+        return datetime.strptime(text, "%Y-%m-%d").date(), ""
     except ValueError:
-        print("Please use the format YYYY-MM-DD, like 2018-02-08.")
-        return None
+        return None, "Please use the format YYYY-MM-DD, like 2018-02-08."
 
 
 # ---------- search ----------
 def search_stock(conn):
     text = input("Part of a symbol or company name: ").strip()
     if not text:
-        return
+        return ""
     with conn, conn.cursor() as cur:
         cur.execute(
             """
@@ -58,42 +56,45 @@ def search_stock(conn):
         )
         rows = cur.fetchall()
     if not rows:
-        print("No stock found.")
-        return
+        return "No stock found."
+    terminal_ui.clear_screen()
     print(f"\n{'Symbol':<8}{'Company':<30}{'First day':<12}{'Last day':<12}")
     for sym, name, first, last in rows:
         print(f"{sym:<8}{name:<30}{str(first):<12}{str(last):<12}")
+    input("\nPress Enter to go back...")
+    return ""
 
 
 # ---------- add a new daily price ----------
 def add_price(conn):
     symbol = input("Stock symbol: ").strip().upper()
     if not symbol:
-        return
-    day = ask_date("Date")
+        return ""
+    day, msg = ask_date("Date")
     if day is None:
-        return
+        return msg
     if day > date.today():
-        print("That date is in the future.")
-        return
-    open_, high, low, close = (ask_price(x) for x in ("Open", "High", "Low", "Close"))
-    if None in (open_, high, low, close):
-        return
+        return "That date is in the future."
+    prices_in = []
+    for label in ("Open", "High", "Low", "Close"):
+        val, msg = ask_price(label)
+        if val is None:
+            return msg
+        prices_in.append(val)
+    open_, high, low, close = prices_in
     vol_text = input("Volume (number of shares traded): ").strip()
     if not vol_text.isdigit():
-        print("Volume must be a whole number, 0 or more.")
-        return
+        return "Volume must be a whole number, 0 or more."
     volume = int(vol_text)
     if not (low <= open_ <= high and low <= close <= high):
-        print("Open and close must be between low and high.")
-        return
+        return "Open and close must be between low and high."
 
     with conn, conn.cursor() as cur:
         cur.execute("SELECT 1 FROM Stock WHERE symbol = %s", (symbol,))
         if cur.fetchone() is None:
             answer = input(f"'{symbol}' is not in the system. Add it as a new stock? (y/n): ")
             if answer.strip().lower() != "y":
-                return
+                return ""
             name = input("Company name: ").strip() or symbol
             cur.execute("INSERT INTO Stock (symbol, company_name) VALUES (%s, %s)", (symbol, name))
         cur.execute(
@@ -106,19 +107,19 @@ def add_price(conn):
         print(f"Saved the price for {symbol} on {day}.")
         print("Updating the saved statistics (a few seconds)...")
         cache.refresh_returns(conn)
+        return f"Saved the price for {symbol} on {day}."
     else:
-        print(f"{symbol} already has a price for {day}. Only one price per stock per day.")
+        return f"{symbol} already has a price for {day}. Only one price per stock per day."
 
 
 # ---------- history: table + graph ----------
 def pick_range(conn, symbol):
-    """Return (start, end) dates, or None."""
+    """Return (start, end, msg) dates."""
     with conn, conn.cursor() as cur:
         cur.execute("SELECT MIN(date), MAX(date) FROM DailyPrice WHERE symbol = %s", (symbol,))
         first, last = cur.fetchone()
     if first is None:
-        print(f"No prices found for '{symbol}'.")
-        return None
+        return None, None, f"No prices found for '{symbol}'."
     print(f"\n{symbol} has prices from {first} to {last}.")
     print("Time range, counted back from the last day:")
     for key, (label, _) in INTERVALS.items():
@@ -129,30 +130,34 @@ def pick_range(conn, symbol):
         with conn, conn.cursor() as cur:
             cur.execute("SELECT %s::date - %s::interval", (last, INTERVALS[choice][1]))
             start = cur.fetchone()[0].date()
-        return start, last
+        return start, last, ""
     if choice == "6":
-        start, end = ask_date("From"), ask_date("To")
-        if start is None or end is None:
-            return None
+        start, msg = ask_date("From")
+        if start is None:
+            return None, None, msg
+        end, msg = ask_date("To")
+        if end is None:
+            return None, None, msg
         if start > end:
-            print("The start date must be before the end date.")
-            return None
-        return start, end
+            return None, None, "The start date must be before the end date."
+        return start, end, ""
     if choice == "7":
-        return first, last
-    print("Please pick a number from the list.")
-    return None
+        return first, last, ""
+    return None, None, "Please pick a number from the list."
 
 
 def show_history(conn, symbol=None):
-    if symbol is None:
+    from_menu = symbol is None
+    if from_menu:
         symbol = input("Stock symbol: ").strip().upper()
     if not symbol:
-        return
-    chosen = pick_range(conn, symbol)
-    if chosen is None:
-        return
-    start, end = chosen
+        return ""
+    start, end, msg = pick_range(conn, symbol)
+    if start is None:
+        if from_menu:
+            return msg
+        print(msg)
+        return ""
     with conn, conn.cursor() as cur:
         cur.execute(
             "SELECT date, open, high, low, close, volume FROM DailyPrice "
@@ -161,9 +166,13 @@ def show_history(conn, symbol=None):
         )
         rows = cur.fetchall()
     if not rows:
-        print("No prices in that time range.")
-        return
+        msg = "No prices in that time range."
+        if from_menu:
+            return msg
+        print(msg)
+        return ""
 
+    terminal_ui.clear_screen()
     print(f"\n{symbol} prices, {rows[0][0]} to {rows[-1][0]} ({len(rows)} days)")
     print(f"{'Date':<12}{'Open':>10}{'High':>10}{'Low':>10}{'Close':>10}{'Volume':>14}")
 
@@ -190,11 +199,20 @@ def show_history(conn, symbol=None):
         [float(c) for c in closes],
     )
     print(f"Graph saved: {path}  (open it in VS Code)")
+    if from_menu:
+        input("\nPress Enter to go back...")
+    return ""
 
 
 # ---------- menu ----------
 def menu(conn, user):
+    message = ""
     while True:
+        terminal_ui.clear_screen()
+        if message:
+            print(f"\n{message}")
+            message = ""
+
         print("\n=== Stock prices ===")
         print(
             "1. See price history (table and graph)\n2. Add a new daily price\n"
@@ -204,10 +222,10 @@ def menu(conn, user):
         if choice == "0":
             return
         elif choice == "1":
-            show_history(conn)
+            message = show_history(conn)
         elif choice == "2":
-            add_price(conn)
+            message = add_price(conn)
         elif choice == "3":
-            search_stock(conn)
+            message = search_stock(conn)
         else:
-            print("Please pick a number from the list.")
+            message = "Please pick a number from the list."

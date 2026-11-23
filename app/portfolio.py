@@ -2,6 +2,7 @@
 from decimal import Decimal, InvalidOperation
 
 import prices
+import terminal_ui
 
 MONEY = Decimal("0.01")
 
@@ -11,37 +12,32 @@ def ask_money(prompt):
     try:
         value = Decimal(input(prompt).strip()).quantize(MONEY)
     except InvalidOperation:
-        print("Please enter a number, like 100 or 25.50.")
-        return None
+        return None, "Please enter a number, like 100 or 25.50."
     if value <= 0:
-        print("The amount must be more than 0.")
-        return None
-    return value
+        return None, "The amount must be more than 0."
+    return value, ""
 
 
 def ask_shares(prompt):
     text = input(prompt).strip()
     if not text.isdigit() or int(text) <= 0:
-        print("Please enter a whole number of shares, more than 0.")
-        return None
-    return int(text)
+        return None, "Please enter a whole number of shares, more than 0."
+    return int(text), ""
 
 
 def ask_portfolio_id(conn, user, prompt="Portfolio number: "):
     """Ask for a portfolio id and make sure it belongs to this user."""
     text = input(prompt).strip()
     if not text.isdigit():
-        print("Please enter the portfolio number.")
-        return None
+        return None, "Please enter the portfolio number."
     with conn, conn.cursor() as cur:
         cur.execute(
             "SELECT portfolio_id FROM Portfolio WHERE portfolio_id = %s AND user_id = %s",
             (int(text), user["user_id"]),
         )
         if cur.fetchone() is None:
-            print("You don't have a portfolio with that number.")
-            return None
-    return int(text)
+            return None, "You don't have a portfolio with that number."
+    return int(text), ""
 
 
 # ---------- queries ----------
@@ -72,24 +68,24 @@ def list_portfolios(conn, user):
         rows = cur.fetchall()
     if not rows:
         print("\nYou have no portfolios yet.")
-        return
+        return False
     print(f"\n{'No.':<5}{'Name':<25}{'Cash':>14}{'Stocks':>14}{'Total':>14}")
     for pid, name, cash, stock in rows:
         print(f"{pid:<5}{name:<25}{cash:>14,.2f}{stock:>14,.2f}{cash + stock:>14,.2f}")
+    return True
 
 
 def create_portfolio(conn, user):
     name = input("Portfolio name: ").strip()
     if not name:
-        print("The name can't be empty.")
-        return
+        return "The name can't be empty."
     with conn, conn.cursor() as cur:
         cur.execute(
             "INSERT INTO Portfolio (name, user_id) VALUES (%s, %s) RETURNING portfolio_id",
             (name, user["user_id"]),
         )
         pid = cur.fetchone()[0]
-    print(f"Portfolio '{name}' created (number {pid}).")
+    return f"Portfolio '{name}' created (number {pid})."
 
 
 def view_portfolio(conn, pid):
@@ -138,18 +134,20 @@ def show_transactions(conn, pid):
         )
         rows = cur.fetchall()
     if not rows:
-        print("\nNo transactions yet.")
-        return
+        return "No transactions yet."
+    terminal_ui.clear_screen()
     print(f"\n{'When':<20}{'Type':<10}{'Amount':>12}{'Shares':>8}  Symbol")
     for ts, typ, amount, shares, sym in rows:
         print(f"{ts:%Y-%m-%d %H:%M:%S}  {typ:<10}{amount:>10,.2f}{(shares or ''):>8}  {sym or ''}")
+    input("\nPress Enter to go back...")
+    return ""
 
 
 # ---------- money moves ----------
 def deposit(conn, pid):
-    amount = ask_money("Amount to deposit: ")
+    amount, msg = ask_money("Amount to deposit: ")
     if amount is None:
-        return
+        return msg
     with conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE Portfolio SET cash_balance = cash_balance + %s WHERE portfolio_id = %s",
@@ -159,13 +157,13 @@ def deposit(conn, pid):
             "INSERT INTO Transaction (type, amount, portfolio_id) VALUES ('deposit', %s, %s)",
             (amount, pid),
         )
-    print(f"Deposited {amount:,.2f}.")
+    return f"Deposited {amount:,.2f}."
 
 
 def withdraw(conn, pid):
-    amount = ask_money("Amount to withdraw: ")
+    amount, msg = ask_money("Amount to withdraw: ")
     if amount is None:
-        return
+        return msg
     with conn, conn.cursor() as cur:
         # Only subtracts if there is enough cash.
         cur.execute(
@@ -174,25 +172,23 @@ def withdraw(conn, pid):
             (amount, pid, amount),
         )
         if cur.fetchone() is None:
-            print("Not enough cash.")
-            return
+            return "Not enough cash."
         cur.execute(
             "INSERT INTO Transaction (type, amount, portfolio_id) VALUES ('withdraw', %s, %s)",
             (amount, pid),
         )
-    print(f"Withdrew {amount:,.2f}.")
+    return f"Withdrew {amount:,.2f}."
 
 
 def transfer(conn, user, from_pid):
-    to_pid = ask_portfolio_id(conn, user, "Move cash TO portfolio number: ")
+    to_pid, msg = ask_portfolio_id(conn, user, "Move cash TO portfolio number: ")
     if to_pid is None:
-        return
+        return msg
     if to_pid == from_pid:
-        print("Pick a different portfolio.")
-        return
-    amount = ask_money("Amount to move: ")
+        return "Pick a different portfolio."
+    amount, msg = ask_money("Amount to move: ")
     if amount is None:
-        return
+        return msg
     with conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE Portfolio SET cash_balance = cash_balance - %s "
@@ -200,8 +196,7 @@ def transfer(conn, user, from_pid):
             (amount, from_pid, amount),
         )
         if cur.fetchone() is None:
-            print("Not enough cash.")
-            return
+            return "Not enough cash."
         cur.execute(
             "UPDATE Portfolio SET cash_balance = cash_balance + %s WHERE portfolio_id = %s",
             (amount, to_pid),
@@ -215,21 +210,20 @@ def transfer(conn, user, from_pid):
             "INSERT INTO Transaction (type, amount, portfolio_id) VALUES ('deposit', %s, %s)",
             (amount, to_pid),
         )
-    print(f"Moved {amount:,.2f} to portfolio {to_pid}.")
+    return f"Moved {amount:,.2f} to portfolio {to_pid}."
 
 
 # ---------- buy and sell ----------
 def buy(conn, pid):
     symbol = input("Stock symbol (like AAPL): ").strip().upper()
-    shares = ask_shares("Number of shares to buy: ")
+    shares, msg = ask_shares("Number of shares to buy: ")
     if not symbol or shares is None:
-        return
+        return msg
     with conn, conn.cursor() as cur:
         cur.execute(LATEST_CLOSE_SQL, (symbol,))
         row = cur.fetchone()
         if row is None:
-            print(f"No price data for '{symbol}'.")
-            return
+            return f"No price data for '{symbol}'."
         price = row[0]
         cost = (price * shares).quantize(MONEY)
         # Same safe pattern: subtract only if there is enough cash.
@@ -239,8 +233,7 @@ def buy(conn, pid):
             (cost, pid, cost),
         )
         if cur.fetchone() is None:
-            print(f"Not enough cash. {shares} x {symbol} at {price:,.2f} costs {cost:,.2f}.")
-            return
+            return f"Not enough cash. {shares} x {symbol} at {price:,.2f} costs {cost:,.2f}."
         cur.execute(
             "INSERT INTO Holds (portfolio_id, symbol, shares) VALUES (%s, %s, %s) "
             "ON CONFLICT (portfolio_id, symbol) DO UPDATE SET shares = Holds.shares + EXCLUDED.shares",
@@ -251,14 +244,14 @@ def buy(conn, pid):
             "VALUES ('buy', %s, %s, %s, %s)",
             (cost, shares, pid, symbol),
         )
-    print(f"Bought {shares} x {symbol} at {price:,.2f} for {cost:,.2f}.")
+    return f"Bought {shares} x {symbol} at {price:,.2f} for {cost:,.2f}."
 
 
 def sell(conn, pid):
     symbol = input("Stock symbol to sell: ").strip().upper()
-    shares = ask_shares("Number of shares to sell: ")
+    shares, msg = ask_shares("Number of shares to sell: ")
     if not symbol or shares is None:
-        return
+        return msg
     with conn, conn.cursor() as cur:
         cur.execute(
             "SELECT shares FROM Holds WHERE portfolio_id = %s AND symbol = %s FOR UPDATE",
@@ -266,8 +259,7 @@ def sell(conn, pid):
         )
         row = cur.fetchone()
         if row is None or row[0] < shares:
-            print(f"You don't own {shares} shares of {symbol}.")
-            return
+            return f"You don't own {shares} shares of {symbol}."
         cur.execute(LATEST_CLOSE_SQL, (symbol,))
         price = cur.fetchone()[0]
         income = (price * shares).quantize(MONEY)
@@ -289,7 +281,7 @@ def sell(conn, pid):
             "VALUES ('sell', %s, %s, %s, %s)",
             (income, shares, pid, symbol),
         )
-    print(f"Sold {shares} x {symbol} at {price:,.2f} for {income:,.2f}.")
+    return f"Sold {shares} x {symbol} at {price:,.2f} for {income:,.2f}."
 
 
 def holding_history(conn, pid):
@@ -298,19 +290,26 @@ def holding_history(conn, pid):
         cur.execute("SELECT symbol FROM Holds WHERE portfolio_id = %s ORDER BY symbol", (pid,))
         symbols = [r[0] for r in cur.fetchall()]
     if not symbols:
-        print("No stocks held yet.")
-        return
+        return "No stocks held yet."
     print("Stocks in this portfolio: " + ", ".join(symbols))
     symbol = input("Which stock? ").strip().upper()
     if symbol not in symbols:
-        print("That stock is not in this portfolio.")
-        return
+        return "That stock is not in this portfolio."
+    terminal_ui.clear_screen()
     prices.show_history(conn, symbol)
+    input("\nPress Enter to go back...")
+    return ""
 
 
 # ---------- menus ----------
 def portfolio_menu(conn, user, pid):
+    message = ""
     while True:
+        terminal_ui.clear_screen()
+        if message:
+            print(f"\n{message}")
+            message = ""
+
         view_portfolio(conn, pid)
         print(
             "\n1. Deposit cash\n2. Withdraw cash\n3. Move cash to another portfolio\n"
@@ -320,38 +319,49 @@ def portfolio_menu(conn, user, pid):
         if choice == "0":
             return
         elif choice == "1":
-            deposit(conn, pid)
+            message = deposit(conn, pid)
         elif choice == "2":
-            withdraw(conn, pid)
+            message = withdraw(conn, pid)
         elif choice == "3":
-            transfer(conn, user, pid)
+            message = transfer(conn, user, pid)
         elif choice == "4":
-            buy(conn, pid)
+            message = buy(conn, pid)
         elif choice == "5":
-            sell(conn, pid)
+            message = sell(conn, pid)
         elif choice == "6":
-            show_transactions(conn, pid)
+            message = show_transactions(conn, pid)
         elif choice == "7":
-            holding_history(conn, pid)
+            message = holding_history(conn, pid)
         else:
-            print("Please pick a number from the list.")
+            message = "Please pick a number from the list."
 
 
 def menu(conn, user):
+    message = ""
     while True:
+        terminal_ui.clear_screen()
+        if message:
+            print(f"\n{message}")
+            message = ""
+
         print("\n=== My portfolios ===")
         print("1. See my portfolios\n2. Create a portfolio\n3. Open a portfolio\n0. Back")
         choice = input("Choose: ").strip()
         if choice == "0":
             return
         elif choice == "1":
-            list_portfolios(conn, user)
+            terminal_ui.clear_screen()
+            if list_portfolios(conn, user):
+                input("\nPress Enter to go back...")
+            else:
+                message = "You have no portfolios yet."
         elif choice == "2":
-            create_portfolio(conn, user)
+            message = create_portfolio(conn, user)
         elif choice == "3":
+            terminal_ui.clear_screen()
             list_portfolios(conn, user)
-            pid = ask_portfolio_id(conn, user)
+            pid, message = ask_portfolio_id(conn, user)
             if pid is not None:
                 portfolio_menu(conn, user, pid)
         else:
-            print("Please pick a number from the list.")
+            message = "Please pick a number from the list."
