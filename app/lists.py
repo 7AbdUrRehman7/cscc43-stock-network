@@ -1,12 +1,9 @@
-import os
 from decimal import Decimal
 
-import lists_db
+from db import lists_db
 import prices
-
-
-def clear_screen():
-    os.system("cls" if os.name == "nt" else "clear")
+import reviews
+import terminal_ui
 
 
 def ask_list_id(conn, user, prompt="List number: "):
@@ -31,14 +28,6 @@ def ask_shares(prompt):
     return int(text), ""
 
 
-def _numbered_pick(rows, prompt):
-    """Ask for a number from a printed list. Returns (row, message)."""
-    text = input(prompt).strip()
-    if not text.isdigit() or not (1 <= int(text) <= len(rows)):
-        return None, "Please pick a number from the list."
-    return rows[int(text) - 1], ""
-
-
 def _visibility_label(is_public, shared_count):
     """Derive Private / Shared / Public label from is_public and SharedWith count."""
     if is_public:
@@ -59,7 +48,7 @@ def _print_other_lists(conn, user, rows, empty_msg):
     if not rows:
         return empty_msg
 
-    clear_screen()
+    terminal_ui.clear_screen()
     print(f"\n{'No.':<5}{'Name':<25}{'Owner':<18}{'Value':>14}")
     for lid, name, owner, stock in rows:
         print(f"{lid:<5}{name:<25}{owner:<18}{stock:>14,.2f}")
@@ -73,7 +62,7 @@ def show_my_lists(conn, user):
     if not rows:
         return "You have no stock lists yet."
 
-    clear_screen()
+    terminal_ui.clear_screen()
     print(f"\n{'No.':<5}{'Name':<25}{'Visibility':<22}{'Value':>14}")
     for lid, name, is_public, shared_count, stock in rows:
         status = _visibility_label(is_public, shared_count)
@@ -136,6 +125,8 @@ def show_list_details(conn, user, list_id):
 
 # ---------- Create and Manage Lists ----------
 def create_list(conn, user):
+    terminal_ui.clear_screen()
+    print("\n=== Create a Stock List ===")
     name = input("Stock list name: ").strip()
 
     if not name:
@@ -194,7 +185,7 @@ def list_history(conn, list_id):
     if symbol not in symbols:
         return "That stock is not in this list."
 
-    clear_screen()
+    terminal_ui.clear_screen()
     prices.show_history(conn, symbol)
     input("\nPress Enter to go back...")
     return ""
@@ -221,7 +212,7 @@ def _share_with_friend(conn, user, list_id, list_name):
     for i, (_, uname) in enumerate(candidates, 1):
         print(f"{i}. {uname}")
 
-    f_pick, msg = _numbered_pick(candidates, "Share with which friend? (number): ")
+    f_pick, msg = terminal_ui.numbered_pick(candidates, "Share with which friend? (number): ")
     if f_pick is None:
         return msg
 
@@ -239,7 +230,7 @@ def _unshare_with_friend(conn, list_id, list_name, shared_friends):
     for i, (_, uname) in enumerate(shared_friends, 1):
         print(f"{i}. {uname}")
 
-    u_pick, msg = _numbered_pick(shared_friends, "Remove which friend? (number): ")
+    u_pick, msg = terminal_ui.numbered_pick(shared_friends, "Remove which friend? (number): ")
     if u_pick is None:
         return msg
 
@@ -273,7 +264,7 @@ def sharing_menu(conn, user, list_id):
         list_name, is_public = header[0], header[1]
         shared_friends = lists_db.get_shared_friends(conn, list_id, me)
 
-        clear_screen()
+        terminal_ui.clear_screen()
         if message:
             print(f"\n{message}")
             message = ""
@@ -307,7 +298,7 @@ def sharing_menu(conn, user, list_id):
 def list_menu(conn, user, list_id):
     message = ""
     while True:
-        clear_screen()
+        terminal_ui.clear_screen()
         if message:
             print(f"\n{message}")
             message = ""
@@ -321,7 +312,8 @@ def list_menu(conn, user, list_id):
             print("2. Remove stock")
             print("3. Visibility & friend sharing")
             print("4. Price history of a stock")
-            print("5. Delete stock list")
+            print("5. Reviews")
+            print("6. Delete stock list")
             print("0. Back")
             choice = input("Choose: ").strip()
             if choice == "0":
@@ -335,6 +327,8 @@ def list_menu(conn, user, list_id):
             elif choice == "4":
                 message = list_history(conn, list_id)
             elif choice == "5":
+                message = reviews.reviews_menu(conn, user, list_id)
+            elif choice == "6":
                 deleted, message = delete_list(conn, user, list_id)
                 if deleted:
                     return message
@@ -342,12 +336,15 @@ def list_menu(conn, user, list_id):
                 message = "Please pick a number from the list."
         else:
             print("\n1. Price history of a stock")
+            print("2. Reviews")
             print("0. Back")
             choice = input("Choose: ").strip()
             if choice == "0":
                 return ""
             elif choice == "1":
                 message = list_history(conn, list_id)
+            elif choice == "2":
+                message = reviews.reviews_menu(conn, user, list_id)
             else:
                 message = "Please pick a number from the list."
 
@@ -355,7 +352,7 @@ def list_menu(conn, user, list_id):
 def menu(conn, user):
     message = ""
     while True:
-        clear_screen()
+        terminal_ui.clear_screen()
         if message:
             print(f"\n{message}")
             message = ""

@@ -13,7 +13,6 @@ MENUS = [
     ("Stock prices",         "prices"),      # Abd
     ("Friends",              "friends"),     # Abd
     ("Stock lists",          "lists"),       # Kevin
-    ("Reviews",              "reviews"),     # Kevin
     ("Stock statistics",     "stats"),       # Kevin
     ("Price prediction",     "predict"),     # Kevin
 ]

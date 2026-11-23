@@ -109,3 +109,4 @@ Traceback (most recent call last):
 PermissionError: [Errno 13] Permission denied: '/data/plots/AAPL_2013-02-08_2018-02-07.png'
 
 Crashes when trying to view image
+Dunno if we want to keep the ids the way they are now, or use a rand num for id
