@@ -1,39 +1,23 @@
 from decimal import Decimal
 
+import lists_db
 import prices
 
 
 def ask_list_id(conn, user, prompt="List number: "):
     """Ask for a list id and make sure this user can view it."""
     text = input(prompt).strip()
+    if not text:
+        return None
+    
     if not text.isdigit():
         print("Please enter the list number.")
         return None
-    me = user["user_id"]
-    with conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT 1
-            FROM StockList sl
-            WHERE sl.list_id = %s
-              AND (
-                  sl.user_id = %s
-                  OR sl.is_public = TRUE
-                  OR EXISTS (
-                      SELECT 1
-                      FROM SharedWith sw
-                      JOIN Friends f ON f.user_id1 = LEAST(sl.user_id, %s)
-                                    AND f.user_id2 = GREATEST(sl.user_id, %s)
-                      WHERE sw.list_id = sl.list_id
-                        AND sw.user_id = %s
-                  )
-              )
-            """,
-            (int(text), me, me, me, me),
-        )
-        if cur.fetchone() is None:
-            print("You don't have access to a list with that number.")
-            return None
+    
+    if lists_db.get_list_header(conn, int(text), user["user_id"]) is None:
+        print("You don't have access to a list with that number.")
+        return None
+    
     return int(text)
 
 
@@ -68,41 +52,27 @@ def open_list(conn, user):
     if lid is not None:
         list_menu(conn, user, lid)
 
+# TODO: Rename this or soemthing, no actually just remove it
+def _print_other_lists(conn, user, rows, empty_msg):
+    if not rows:
+        print(empty_msg)
+        return
+
+    print(f"\n{'No.':<5}{'Name':<25}{'Owner':<18}{'Value':>14}")
+    for lid, name, owner, stock in rows:
+        print(f"{lid:<5}{name:<25}{owner:<18}{stock:>14,.2f}")
+
+    open_list(conn, user)
+
 
 # ---------- Get Lists ----------
 def show_my_lists(conn, user):
-    me = user["user_id"]
-    with conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT sl.list_id,
-                   sl.name,
-                   sl.is_public,
-                   COUNT(DISTINCT f.user_id1) AS shared_count,
-                   COALESCE(SUM(c.shares * lp.close), 0) AS stock_value
-            FROM StockList sl
-            LEFT JOIN SharedWith sw
-                   ON sw.list_id = sl.list_id
-            LEFT JOIN Friends f
-                   ON (f.user_id1 = LEAST(sl.user_id, sw.user_id)
-                   AND f.user_id2 = GREATEST(sl.user_id, sw.user_id))
-            LEFT JOIN Contains c ON c.list_id = sl.list_id
-            LEFT JOIN LATERAL (
-                SELECT close FROM DailyPrice d
-                WHERE d.symbol = c.symbol ORDER BY date DESC LIMIT 1
-            ) lp ON TRUE
-            WHERE sl.user_id = %s
-            GROUP BY sl.list_id, sl.name, sl.is_public
-            ORDER BY sl.list_id
-            """,
-            (me,),
-        )
-        rows = cur.fetchall()
+    rows = lists_db.get_my_lists(conn, user["user_id"])
 
     if not rows:
         print("\nYou have no stock lists yet.")
         return
-    
+
     print(f"\n{'No.':<5}{'Name':<25}{'Visibility':<22}{'Value':>14}")
     for lid, name, is_public, shared_count, stock in rows:
         status = _visibility_label(is_public, shared_count)
@@ -112,141 +82,36 @@ def show_my_lists(conn, user):
 
 
 def show_shared_lists(conn, user):
-    me = user["user_id"]
-    with conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT sl.list_id, sl.name, a.username,
-                   COALESCE(SUM(c.shares * lp.close), 0) AS stock_value
-            FROM StockList sl
-            JOIN SharedWith sw ON sw.list_id = sl.list_id
-            JOIN Account a     ON a.user_id = sl.user_id
-            JOIN Friends f     ON f.user_id1 = LEAST(sl.user_id, %s)
-                              AND f.user_id2 = GREATEST(sl.user_id, %s)
-            LEFT JOIN Contains c ON c.list_id = sl.list_id
-            LEFT JOIN LATERAL (
-                SELECT close FROM DailyPrice d
-                WHERE d.symbol = c.symbol ORDER BY date DESC LIMIT 1
-            ) lp ON TRUE
-            WHERE sw.user_id = %s
-              AND sl.is_public = FALSE
-            GROUP BY sl.list_id, sl.name, a.username
-            ORDER BY sl.list_id
-            """,
-            (me, me, me),
-        )
-        rows = cur.fetchall()
-    if not rows:
-        print("\nNo friends have shared a private list with you.")
-        return
-    
-    print(f"\n{'No.':<5}{'Name':<25}{'Owner':<18}{'Value':>14}")
-    for lid, name, owner, stock in rows:
-        print(f"{lid:<5}{name:<25}{owner:<18}{stock:>14,.2f}")
-
-    open_list(conn, user)
+    rows = lists_db.get_shared_lists(conn, user["user_id"])
+    _print_other_lists(conn, user, rows, "\nNo friends have shared a private list with you.")
 
 
 def show_public_lists(conn, user):
-    with conn, conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT sl.list_id, sl.name, a.username,
-                   COALESCE(SUM(c.shares * lp.close), 0) AS stock_value
-            FROM StockList sl
-            JOIN Account a ON a.user_id = sl.user_id
-            LEFT JOIN Contains c ON c.list_id = sl.list_id
-            LEFT JOIN LATERAL (
-                SELECT close FROM DailyPrice d
-                WHERE d.symbol = c.symbol ORDER BY date DESC LIMIT 1
-            ) lp ON TRUE
-            WHERE sl.is_public = TRUE
-            GROUP BY sl.list_id, sl.name, a.username
-            ORDER BY sl.list_id
-            """
-        )
-        rows = cur.fetchall()
-    if not rows:
-        print("\nNo public stock lists available.")
-        return
-    
-    print(f"\n{'No.':<5}{'Name':<25}{'Owner':<18}{'Value':>14}")
-    for lid, name, owner, stock in rows:
-        print(f"{lid:<5}{name:<25}{owner:<18}{stock:>14,.2f}")
-
-    open_list(conn, user)
+    rows = lists_db.get_public_lists(conn)
+    _print_other_lists(conn, user, rows, "\nNo public stock lists available.")
 
 
 def show_list_details(conn, user, list_id):
     """Display stocks + latest close valuation."""
     me = user["user_id"]
-    with conn, conn.cursor() as cur:
-        # Access check: owner, public, or actively shared with an active friend
-        cur.execute(
-            """
-            SELECT sl.name, sl.is_public, sl.user_id, a.username
-            FROM StockList sl
-            JOIN Account a ON a.user_id = sl.user_id
-            WHERE sl.list_id = %s
-              AND (
-                  sl.user_id = %s
-                  OR sl.is_public = TRUE
-                  OR EXISTS (
-                      SELECT 1
-                      FROM SharedWith sw
-                      JOIN Friends f ON f.user_id1 = LEAST(sl.user_id, %s)
-                                    AND f.user_id2 = GREATEST(sl.user_id, %s)
-                      WHERE sw.list_id = sl.list_id
-                        AND sw.user_id = %s
-                  )
-              )
-            """,
-            (list_id, me, me, me, me),
-        )
-        header = cur.fetchone()
-        if header is None:
-            print("\nList not found.")
-            return None
+    header = lists_db.get_list_header(conn, list_id, me)
+    if header is None:
+        print("\nList not found.")
+        return None
 
-        list_name, is_public, owner_id, owner_name = header
-        is_owner = owner_id == me
+    list_name, is_public, owner_id, owner_name = header
+    is_owner = owner_id == me
 
-        # Show who it is shared with if the logged-in user is the owner
-        shared_with = []
-        if is_owner:
-            cur.execute(
-                """
-                SELECT a.username
-                FROM SharedWith sw
-                JOIN Account a ON a.user_id = sw.user_id
-                JOIN Friends f ON f.user_id1 = LEAST(%s, sw.user_id)
-                              AND f.user_id2 = GREATEST(%s, sw.user_id)
-                WHERE sw.list_id = %s
-                ORDER BY a.username
-                """,
-                (me, me, list_id),
-            )
-            shared_with = [r[0] for r in cur.fetchall()]
+    # Figure out if the list is shared or not
+    holdings = lists_db.get_list_holdings(conn, list_id)
 
-        # Fetch stocks in the list alongside their latest closing price
-        cur.execute(
-            """
-            SELECT c.symbol, c.shares, lp.close, c.shares * lp.close
-            FROM Contains c
-            LEFT JOIN LATERAL (
-                SELECT close FROM DailyPrice d
-                WHERE d.symbol = c.symbol ORDER BY date DESC LIMIT 1
-            ) lp ON TRUE
-            WHERE c.list_id = %s
-            ORDER BY c.symbol
-            """,
-            (list_id,),
-        )
-        holdings = cur.fetchall()
-
-    # Display list info
     if is_owner:
+        shared_with = []
+        for _, uname in lists_db.get_shared_friends(conn, list_id, me):
+            shared_with.append(uname)
+
         visibility = _visibility_label(is_public, len(shared_with))
+
         if shared_with:
             visibility += f" ({', '.join(shared_with)})"
     else:
@@ -254,6 +119,7 @@ def show_list_details(conn, user, list_id):
 
     print(f"\n=== {list_name} (by {owner_name}) ===")
     print(f"Visibility: {visibility}")
+
     total_stock = Decimal(0)
     if holdings:
         print(f"\n{'Symbol':<8}{'Shares':>8}{'Last close':>14}{'Value':>16}")
@@ -263,130 +129,94 @@ def show_list_details(conn, user, list_id):
             print(f"{sym:<8}{shares:>8}{(price or 0):>14,.2f}{value:>16,.2f}")
     else:
         print("No stocks in this list.")
+
     print(f"\nTotal value: {total_stock:,.2f}")
+
     return is_owner
 
 
 # ---------- Create and Manage Lists ----------
 def create_list(conn, user):
     name = input("Stock list name: ").strip()
+
     if not name:
         print("The name can't be empty.")
         return
+    
     if len(name) > 100:
         print("The name must be 100 characters or fewer.")
         return
 
     is_public = input("Make this list public? (y/N): ").strip().lower() == "y"
+
     me = user["user_id"]
-    with conn, conn.cursor() as cur:
-        cur.execute(
-            "SELECT 1 FROM StockList WHERE user_id = %s AND name = %s",
-            (me, name),
-        )
-        if cur.fetchone() is not None:
-            print(f"You already have a stock list named '{name}'.")
-            return
-        cur.execute(
-            "INSERT INTO StockList (name, is_public, user_id) VALUES (%s, %s, %s) RETURNING list_id",
-            (name, is_public, me),
-        )
-        lid = cur.fetchone()[0]
+    if lists_db.list_name_exists(conn, me, name):
+        print(f"You already have a stock list named '{name}'.")
+        return
+
+    lid = lists_db.create_list(conn, name, is_public, me)
     print(f"Stock list '{name}' created (number {lid}).")
 
 
 def add_or_update_stock(conn, list_id):
     symbol = input("Stock symbol (like AAPL): ").strip().upper()
     shares = ask_shares("Number of shares: ")
+
     if not symbol or shares is None:
         return
-    with conn, conn.cursor() as cur:
-        cur.execute("SELECT 1 FROM Stock WHERE symbol = %s", (symbol,))
-        if cur.fetchone() is None:
-            print(f"No stock with symbol '{symbol}'.")
-            return
-        cur.execute(
-            "INSERT INTO Contains (list_id, symbol, shares) VALUES (%s, %s, %s) "
-            "ON CONFLICT (list_id, symbol) DO UPDATE SET shares = EXCLUDED.shares",
-            (list_id, symbol, shares),
-        )
+    
+    if not lists_db.stock_exists(conn, symbol):
+        print(f"No stock with symbol '{symbol}'.")
+        return
+
+    lists_db.update_list_stock(conn, list_id, symbol, shares)
     print(f"Saved {shares} x {symbol} in list {list_id}.")
 
 
 def remove_stock(conn, list_id):
     symbol = input("Stock symbol to remove: ").strip().upper()
+
     if not symbol:
         return
-    with conn, conn.cursor() as cur:
-        cur.execute(
-            "DELETE FROM Contains WHERE list_id = %s AND symbol = %s RETURNING 1",
-            (list_id, symbol),
-        )
-        if cur.fetchone() is None:
-            print(f"{symbol} is not in this list.")
-            return
+    
+    if not lists_db.delete_list_stock(conn, list_id, symbol):
+        print(f"{symbol} is not in this list.")
+        return
+    
     print(f"Removed {symbol} from list {list_id}.")
 
 
 def list_history(conn, list_id):
     """Pick one of the stocks in this list and show its price history."""
-    with conn, conn.cursor() as cur:
-        cur.execute("SELECT symbol FROM Contains WHERE list_id = %s ORDER BY symbol", (list_id,))
-        symbols = [r[0] for r in cur.fetchall()]
-
+    symbols = lists_db.get_list_symbols(conn, list_id)
     if not symbols:
         print("No stocks in this list yet.")
         return
-    
+
     print("Stocks in this list: " + ", ".join(symbols))
     symbol = input("Which stock? ").strip().upper()
+
     if symbol not in symbols:
         print("That stock is not in this list.")
         return
+    
     prices.show_history(conn, symbol)
 
 
 # ---------- Sharing ----------
 def _make_public(conn, user, list_id, list_name):
-    with conn, conn.cursor() as cur:
-        cur.execute(
-            "UPDATE StockList SET is_public = TRUE WHERE list_id = %s AND user_id = %s",
-            (list_id, user["user_id"]),
-        )
+    lists_db.set_list_visibility(conn, list_id, user["user_id"], True)
     print(f"'{list_name}' is now Public.")
 
 
 def _make_private(conn, user, list_id, list_name):
-    with conn, conn.cursor() as cur:
-        cur.execute(
-            "UPDATE StockList SET is_public = FALSE WHERE list_id = %s AND user_id = %s",
-            (list_id, user["user_id"]),
-        )
-        cur.execute("DELETE FROM SharedWith WHERE list_id = %s", (list_id,))
+    lists_db.set_list_visibility(conn, list_id, user["user_id"], False)
     print(f"'{list_name}' is now Private (all friend shares cleared).")
 
 
-def _share_with_friend(conn, user, list_id, list_name, is_public):
+def _share_with_friend(conn, user, list_id, list_name):
     me = user["user_id"]
-    with conn, conn.cursor() as cur:
-        # Fetch active friends not yet in SharedWith for this list
-        cur.execute(
-            """
-            SELECT a.user_id, a.username
-            FROM Friends f
-            JOIN Account a ON a.user_id = CASE WHEN f.user_id1 = %s THEN f.user_id2
-                                               ELSE f.user_id1 END
-            WHERE (f.user_id1 = %s OR f.user_id2 = %s)
-              AND NOT EXISTS (
-                  SELECT 1 FROM SharedWith sw
-                  WHERE sw.list_id = %s AND sw.user_id = a.user_id
-              )
-            ORDER BY a.username
-            """,
-            (me, me, me, list_id),
-        )
-        candidates = cur.fetchall()
-
+    candidates = lists_db.get_share_candidates(conn, list_id, me)
     if not candidates:
         print("No additional friends available to share with.")
         return
@@ -398,19 +228,10 @@ def _share_with_friend(conn, user, list_id, list_name, is_public):
     f_pick = _numbered_pick(candidates, "Share with which friend? (number): ")
     if f_pick is None:
         return
+    
     friend_id, friend_name = f_pick
 
-    with conn, conn.cursor() as cur:
-        # Ensure list is non-public when sharing specifically with friends
-        if is_public:
-            cur.execute(
-                "UPDATE StockList SET is_public = FALSE WHERE list_id = %s AND user_id = %s",
-                (list_id, me),
-            )
-        cur.execute(
-            "INSERT INTO SharedWith (list_id, user_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
-            (list_id, friend_id),
-        )
+    lists_db.share_list_with_friend(conn, list_id, me, friend_id)
     print(f"Shared '{list_name}' with {friend_name}.")
 
 
@@ -426,13 +247,10 @@ def _unshare_with_friend(conn, list_id, list_name, shared_friends):
     u_pick = _numbered_pick(shared_friends, "Remove which friend? (number): ")
     if u_pick is None:
         return
+    
     rem_id, rem_name = u_pick
 
-    with conn, conn.cursor() as cur:
-        cur.execute(
-            "DELETE FROM SharedWith WHERE list_id = %s AND user_id = %s",
-            (list_id, rem_id),
-        )
+    lists_db.unshare_list_with_friend(conn, list_id, rem_id)
     print(f"Unshared '{list_name}' from {rem_name}.")
 
 
@@ -443,17 +261,12 @@ def delete_list(conn, user, list_id):
         print("Cancelled.")
         return False
 
-    with conn, conn.cursor() as cur:
-        cur.execute(
-            "DELETE FROM StockList WHERE list_id = %s AND user_id = %s RETURNING name",
-            (list_id, me),
-        )
-        row = cur.fetchone()
-        if row is None:
-            print("List could not be deleted.")
-            return False
+    deleted_name = lists_db.delete_user_list(conn, list_id, me)
+    if deleted_name is None:
+        print("List could not be deleted.")
+        return False
 
-    print(f"Deleted stock list '{row[0]}'.")
+    print(f"Deleted stock list '{deleted_name}'.")
     return True
 
 
@@ -461,29 +274,11 @@ def delete_list(conn, user, list_id):
 def sharing_menu(conn, user, list_id):
     me = user["user_id"]
     while True:
-        with conn, conn.cursor() as cur:
-            cur.execute(
-                "SELECT name, is_public FROM StockList WHERE list_id = %s AND user_id = %s",
-                (list_id, me),
-            )
-            row = cur.fetchone()
-            if row is None:
-                return
-            list_name, is_public = row
-
-            cur.execute(
-                """
-                SELECT a.user_id, a.username
-                FROM SharedWith sw
-                JOIN Account a ON a.user_id = sw.user_id
-                JOIN Friends f ON f.user_id1 = LEAST(%s, sw.user_id)
-                              AND f.user_id2 = GREATEST(%s, sw.user_id)
-                WHERE sw.list_id = %s
-                ORDER BY a.username
-                """,
-                (me, me, list_id),
-            )
-            shared_friends = cur.fetchall()
+        header = lists_db.get_list_header(conn, list_id, me)
+        if header is None or header[2] != me:
+            return
+        list_name, is_public = header[0], header[1]
+        shared_friends = lists_db.get_shared_friends(conn, list_id, me)
 
         print(f"\n=== Visibility & Sharing for '{list_name}' ===")
         print(f"Current status: {_visibility_label(is_public, len(shared_friends))}")
@@ -504,13 +299,13 @@ def sharing_menu(conn, user, list_id):
         elif choice == "2":
             _make_private(conn, user, list_id, list_name)
         elif choice == "3":
-            _share_with_friend(conn, user, list_id, list_name, is_public)
+            _share_with_friend(conn, user, list_id, list_name)
         elif choice == "4":
             _unshare_with_friend(conn, list_id, list_name, shared_friends)
         else:
             print("Please pick a number from the list.")
 
-            
+
 def list_menu(conn, user, list_id):
     while True:
         is_owner = show_list_details(conn, user, list_id)
