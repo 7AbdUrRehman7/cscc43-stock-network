@@ -1,21 +1,21 @@
 def get_visible_reviews(conn, list_id, user_id, is_public, is_owner):
-    """Return list of (reviewer_id, username, content) visible to user_id."""
+    """Return list of (reviewer_id, username, text) visible to user_id."""
     with conn, conn.cursor() as cur:
         if is_public or is_owner:
             cur.execute(
                 """
-                SELECT r.user_id, a.username, r.content
+                SELECT r.user_id, a.username, r.text
                 FROM Review r
                 JOIN Account a ON a.user_id = r.user_id
                 WHERE r.list_id = %s
-                ORDER BY (r.user_id = %s) DESC, a.username
+                ORDER BY (r.user_id = %s) DESC, r.created_at DESC
                 """,
                 (list_id, user_id),
             )
         else:
             cur.execute(
                 """
-                SELECT r.user_id, a.username, r.content
+                SELECT r.user_id, a.username, r.text
                 FROM Review r
                 JOIN Account a ON a.user_id = r.user_id
                 WHERE r.list_id = %s
@@ -26,16 +26,17 @@ def get_visible_reviews(conn, list_id, user_id, is_public, is_owner):
         return cur.fetchall()
 
 
-def update_review(conn, user_id, list_id, content):
+def upsert_review(conn, user_id, list_id, text):
     with conn, conn.cursor() as cur:
         cur.execute(
             """
-            INSERT INTO Review (user_id, list_id, content)
+            INSERT INTO Review (user_id, list_id, text)
             VALUES (%s, %s, %s)
             ON CONFLICT (user_id, list_id)
-            DO UPDATE SET content = EXCLUDED.content
+            DO UPDATE SET text = EXCLUDED.text,
+                          edited_at = now()
             """,
-            (user_id, list_id, content),
+            (user_id, list_id, text),
         )
 
 
