@@ -108,5 +108,14 @@ Traceback (most recent call last):
     fp = builtins.open(filename, "w+b")
 PermissionError: [Errno 13] Permission denied: '/data/plots/AAPL_2013-02-08_2018-02-07.png'
 
-Crashes when trying to view image
+Crashes when trying to view image ^^^ 
+
+
+Ids are kinda weird, portfolio and list ids are currently assigned based on creation order, so if you can end up with weird id numbers in lists
 Dunno if we want to keep the ids the way they are now, or use a rand num for id
+
+
+1. See my portfolios
+2. Create a portfolio
+3. Open a portfolio
+^^^ See my portfolios and Open a portfolio basically do the same thing, except you cant open a portfolio when choosing option 1. Could probably just get rid of option 1 i feel
