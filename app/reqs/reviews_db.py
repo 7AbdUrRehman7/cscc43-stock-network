@@ -26,7 +26,7 @@ def get_visible_reviews(conn, list_id, user_id, is_public, is_owner):
         return cur.fetchall()
 
 
-def upsert_review(conn, user_id, list_id, text):
+def update_review(conn, user_id, list_id, text):
     with conn, conn.cursor() as cur:
         cur.execute(
             """
