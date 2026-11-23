@@ -2,6 +2,7 @@
 from decimal import Decimal, InvalidOperation
 
 import prices
+import stats
 import terminal_ui
 
 MONEY = Decimal("0.01")
@@ -301,6 +302,21 @@ def holding_history(conn, pid):
     return ""
 
 
+def portfolio_statistics(conn, pid):
+    """Display COV, Beta, covariance, and correlation matrices for stocks in this portfolio."""
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT name FROM Portfolio WHERE portfolio_id = %s", (pid,))
+        row = cur.fetchone()
+        if row is None:
+            return "Portfolio not found."
+        
+        name = row[0]
+        cur.execute("SELECT symbol FROM Holds WHERE portfolio_id = %s ORDER BY symbol", (pid,))
+        symbols = [r[0] for r in cur.fetchall()]
+
+    return stats.show_collection_stats(conn, name, symbols)
+
+
 # ---------- menus ----------
 def portfolio_menu(conn, user, pid):
     message = ""
@@ -311,10 +327,15 @@ def portfolio_menu(conn, user, pid):
             message = ""
 
         view_portfolio(conn, pid)
-        print(
-            "\n1. Deposit cash\n2. Withdraw cash\n3. Move cash to another portfolio\n"
-            "4. Buy stock\n5. Sell stock\n6. Recent transactions\n7. Price history of a holding\n0. Back"
-        )
+        print("\n1. Deposit cash")
+        print("2. Withdraw cash")
+        print("3. Move cash to another portfolio")
+        print("4. Buy stock")
+        print("5. Sell stock")
+        print("6. Recent transactions")
+        print("7. Price history of a holding")
+        print("8. Stock statistics")
+        print("0. Back")
         choice = input("Choose: ").strip()
         if choice == "0":
             return
@@ -332,6 +353,8 @@ def portfolio_menu(conn, user, pid):
             message = show_transactions(conn, pid)
         elif choice == "7":
             message = holding_history(conn, pid)
+        elif choice == "8":
+            message = portfolio_statistics(conn, pid)
         else:
             message = "Please pick a number from the list."
 
@@ -345,7 +368,10 @@ def menu(conn, user):
             message = ""
 
         print("\n=== My portfolios ===")
-        print("1. See my portfolios\n2. Create a portfolio\n3. Open a portfolio\n0. Back")
+        print("1. See my portfolios")
+        print("2. Create a portfolio")
+        print("3. Open a portfolio")
+        print("0. Back")
         choice = input("Choose: ").strip()
         if choice == "0":
             return
