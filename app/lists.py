@@ -1,41 +1,42 @@
+import os
 from decimal import Decimal
 
 import lists_db
 import prices
 
 
+def clear_screen():
+    os.system("cls" if os.name == "nt" else "clear")
+
+
 def ask_list_id(conn, user, prompt="List number: "):
     """Ask for a list id and make sure this user can view it."""
     text = input(prompt).strip()
     if not text:
-        return None
-    
+        return None, ""
+
     if not text.isdigit():
-        print("Please enter the list number.")
-        return None
-    
+        return None, "Please enter the list number."
+
     if lists_db.get_list_header(conn, int(text), user["user_id"]) is None:
-        print("You don't have access to a list with that number.")
-        return None
-    
-    return int(text)
+        return None, "You don't have access to a list with that number."
+
+    return int(text), ""
 
 
 def ask_shares(prompt):
     text = input(prompt).strip()
     if not text.isdigit() or int(text) <= 0:
-        print("Please enter a whole number of shares, more than 0.")
-        return None
-    return int(text)
+        return None, "Please enter a whole number of shares, more than 0."
+    return int(text), ""
 
 
 def _numbered_pick(rows, prompt):
-    """Ask for a number from a printed list. Returns the chosen row or None."""
+    """Ask for a number from a printed list. Returns (row, message)."""
     text = input(prompt).strip()
     if not text.isdigit() or not (1 <= int(text) <= len(rows)):
-        print("Please pick a number from the list.")
-        return None
-    return rows[int(text) - 1]
+        return None, "Please pick a number from the list."
+    return rows[int(text) - 1], ""
 
 
 def _visibility_label(is_public, shared_count):
@@ -48,47 +49,47 @@ def _visibility_label(is_public, shared_count):
 
 
 def open_list(conn, user):
-    lid = ask_list_id(conn, user, "\nOpen list number (or Enter to go back): ")
+    lid, msg = ask_list_id(conn, user, "\nOpen list number (or Enter to go back): ")
     if lid is not None:
-        list_menu(conn, user, lid)
+        return list_menu(conn, user, lid)
+    return msg
 
-# TODO: Rename this or soemthing, no actually just remove it
+
 def _print_other_lists(conn, user, rows, empty_msg):
     if not rows:
-        print(empty_msg)
-        return
+        return empty_msg
 
+    clear_screen()
     print(f"\n{'No.':<5}{'Name':<25}{'Owner':<18}{'Value':>14}")
     for lid, name, owner, stock in rows:
         print(f"{lid:<5}{name:<25}{owner:<18}{stock:>14,.2f}")
 
-    open_list(conn, user)
+    return open_list(conn, user)
 
 
 # ---------- Get Lists ----------
 def show_my_lists(conn, user):
     rows = lists_db.get_my_lists(conn, user["user_id"])
-
     if not rows:
-        print("\nYou have no stock lists yet.")
-        return
+        return "You have no stock lists yet."
 
+    clear_screen()
     print(f"\n{'No.':<5}{'Name':<25}{'Visibility':<22}{'Value':>14}")
     for lid, name, is_public, shared_count, stock in rows:
         status = _visibility_label(is_public, shared_count)
         print(f"{lid:<5}{name:<25}{status:<22}{stock:>14,.2f}")
 
-    open_list(conn, user)
+    return open_list(conn, user)
 
 
 def show_shared_lists(conn, user):
     rows = lists_db.get_shared_lists(conn, user["user_id"])
-    _print_other_lists(conn, user, rows, "\nNo friends have shared a private list with you.")
+    return _print_other_lists(conn, user, rows, "No friends have shared a private list with you.")
 
 
 def show_public_lists(conn, user):
     rows = lists_db.get_public_lists(conn)
-    _print_other_lists(conn, user, rows, "\nNo public stock lists available.")
+    return _print_other_lists(conn, user, rows, "No public stock lists available.")
 
 
 def show_list_details(conn, user, list_id):
@@ -96,13 +97,11 @@ def show_list_details(conn, user, list_id):
     me = user["user_id"]
     header = lists_db.get_list_header(conn, list_id, me)
     if header is None:
-        print("\nList not found.")
         return None
 
     list_name, is_public, owner_id, owner_name = header
     is_owner = owner_id == me
 
-    # Figure out if the list is shared or not
     holdings = lists_db.get_list_holdings(conn, list_id)
 
     if is_owner:
@@ -140,145 +139,144 @@ def create_list(conn, user):
     name = input("Stock list name: ").strip()
 
     if not name:
-        print("The name can't be empty.")
-        return
-    
+        return "The name can't be empty."
+
     if len(name) > 100:
-        print("The name must be 100 characters or fewer.")
-        return
+        return "The name must be 100 characters or fewer."
 
     is_public = input("Make this list public? (y/N): ").strip().lower() == "y"
 
     me = user["user_id"]
     if lists_db.list_name_exists(conn, me, name):
-        print(f"You already have a stock list named '{name}'.")
-        return
+        return f"You already have a stock list named '{name}'."
 
     lid = lists_db.create_list(conn, name, is_public, me)
-    print(f"Stock list '{name}' created (number {lid}).")
+    return f"Stock list '{name}' created (number {lid})."
 
 
 def add_or_update_stock(conn, list_id):
     symbol = input("Stock symbol (like AAPL): ").strip().upper()
-    shares = ask_shares("Number of shares: ")
+    if not symbol:
+        return ""
 
-    if not symbol or shares is None:
-        return
-    
+    shares, msg = ask_shares("Number of shares: ")
+    if shares is None:
+        return msg
+
     if not lists_db.stock_exists(conn, symbol):
-        print(f"No stock with symbol '{symbol}'.")
-        return
+        return f"No stock with symbol '{symbol}'."
 
     lists_db.update_list_stock(conn, list_id, symbol, shares)
-    print(f"Saved {shares} x {symbol} in list {list_id}.")
+    return f"Saved {shares} x {symbol} in list {list_id}."
 
 
 def remove_stock(conn, list_id):
     symbol = input("Stock symbol to remove: ").strip().upper()
 
     if not symbol:
-        return
-    
+        return ""
+
     if not lists_db.delete_list_stock(conn, list_id, symbol):
-        print(f"{symbol} is not in this list.")
-        return
-    
-    print(f"Removed {symbol} from list {list_id}.")
+        return f"{symbol} is not in this list."
+
+    return f"Removed {symbol} from list {list_id}."
 
 
 def list_history(conn, list_id):
     """Pick one of the stocks in this list and show its price history."""
     symbols = lists_db.get_list_symbols(conn, list_id)
     if not symbols:
-        print("No stocks in this list yet.")
-        return
+        return "No stocks in this list yet."
 
     print("Stocks in this list: " + ", ".join(symbols))
     symbol = input("Which stock? ").strip().upper()
 
     if symbol not in symbols:
-        print("That stock is not in this list.")
-        return
-    
+        return "That stock is not in this list."
+
+    clear_screen()
     prices.show_history(conn, symbol)
+    input("\nPress Enter to go back...")
+    return ""
 
 
 # ---------- Sharing ----------
 def _make_public(conn, user, list_id, list_name):
     lists_db.set_list_visibility(conn, list_id, user["user_id"], True)
-    print(f"'{list_name}' is now Public.")
+    return f"'{list_name}' is now Public."
 
 
 def _make_private(conn, user, list_id, list_name):
     lists_db.set_list_visibility(conn, list_id, user["user_id"], False)
-    print(f"'{list_name}' is now Private (all friend shares cleared).")
+    return f"'{list_name}' is now Private (all friend shares cleared)."
 
 
 def _share_with_friend(conn, user, list_id, list_name):
     me = user["user_id"]
     candidates = lists_db.get_share_candidates(conn, list_id, me)
     if not candidates:
-        print("No additional friends available to share with.")
-        return
+        return "No additional friends available to share with."
 
     print("\nFriends you can share with:")
     for i, (_, uname) in enumerate(candidates, 1):
         print(f"{i}. {uname}")
 
-    f_pick = _numbered_pick(candidates, "Share with which friend? (number): ")
+    f_pick, msg = _numbered_pick(candidates, "Share with which friend? (number): ")
     if f_pick is None:
-        return
-    
+        return msg
+
     friend_id, friend_name = f_pick
 
     lists_db.share_list_with_friend(conn, list_id, me, friend_id)
-    print(f"Shared '{list_name}' with {friend_name}.")
+    return f"Shared '{list_name}' with {friend_name}."
 
 
 def _unshare_with_friend(conn, list_id, list_name, shared_friends):
     if not shared_friends:
-        print("This list is not shared with any friends.")
-        return
+        return "This list is not shared with any friends."
 
     print("\nCurrently shared with:")
     for i, (_, uname) in enumerate(shared_friends, 1):
         print(f"{i}. {uname}")
 
-    u_pick = _numbered_pick(shared_friends, "Remove which friend? (number): ")
+    u_pick, msg = _numbered_pick(shared_friends, "Remove which friend? (number): ")
     if u_pick is None:
-        return
-    
+        return msg
+
     rem_id, rem_name = u_pick
 
     lists_db.unshare_list_with_friend(conn, list_id, rem_id)
-    print(f"Unshared '{list_name}' from {rem_name}.")
+    return f"Unshared '{list_name}' from {rem_name}."
 
 
 # ---------- Delete Lists ----------
 def delete_list(conn, user, list_id):
     me = user["user_id"]
     if input("Delete this stock list? (y/n): ").strip().lower() != "y":
-        print("Cancelled.")
-        return False
+        return False, "Cancelled."
 
     deleted_name = lists_db.delete_user_list(conn, list_id, me)
     if deleted_name is None:
-        print("List could not be deleted.")
-        return False
+        return False, "List could not be deleted."
 
-    print(f"Deleted stock list '{deleted_name}'.")
-    return True
+    return True, f"Deleted stock list '{deleted_name}'."
 
 
 # ---------- Menus ----------
 def sharing_menu(conn, user, list_id):
     me = user["user_id"]
+    message = ""
     while True:
         header = lists_db.get_list_header(conn, list_id, me)
         if header is None or header[2] != me:
-            return
+            return "List not found."
         list_name, is_public = header[0], header[1]
         shared_friends = lists_db.get_shared_friends(conn, list_id, me)
+
+        clear_screen()
+        if message:
+            print(f"\n{message}")
+            message = ""
 
         print(f"\n=== Visibility & Sharing for '{list_name}' ===")
         print(f"Current status: {_visibility_label(is_public, len(shared_friends))}")
@@ -293,24 +291,31 @@ def sharing_menu(conn, user, list_id):
         choice = input("Choose: ").strip()
 
         if choice == "0":
-            return
+            return ""
         elif choice == "1":
-            _make_public(conn, user, list_id, list_name)
+            message = _make_public(conn, user, list_id, list_name)
         elif choice == "2":
-            _make_private(conn, user, list_id, list_name)
+            message = _make_private(conn, user, list_id, list_name)
         elif choice == "3":
-            _share_with_friend(conn, user, list_id, list_name)
+            message = _share_with_friend(conn, user, list_id, list_name)
         elif choice == "4":
-            _unshare_with_friend(conn, list_id, list_name, shared_friends)
+            message = _unshare_with_friend(conn, list_id, list_name, shared_friends)
         else:
-            print("Please pick a number from the list.")
+            message = "Please pick a number from the list."
 
 
 def list_menu(conn, user, list_id):
+    message = ""
     while True:
+        clear_screen()
+        if message:
+            print(f"\n{message}")
+            message = ""
+
         is_owner = show_list_details(conn, user, list_id)
         if is_owner is None:
-            return
+            return "List not found."
+
         if is_owner:
             print("\n1. Add or update stock")
             print("2. Remove stock")
@@ -320,34 +325,41 @@ def list_menu(conn, user, list_id):
             print("0. Back")
             choice = input("Choose: ").strip()
             if choice == "0":
-                return
+                return ""
             elif choice == "1":
-                add_or_update_stock(conn, list_id)
+                message = add_or_update_stock(conn, list_id)
             elif choice == "2":
-                remove_stock(conn, list_id)
+                message = remove_stock(conn, list_id)
             elif choice == "3":
-                sharing_menu(conn, user, list_id)
+                message = sharing_menu(conn, user, list_id)
             elif choice == "4":
-                list_history(conn, list_id)
+                message = list_history(conn, list_id)
             elif choice == "5":
-                if delete_list(conn, user, list_id):
-                    return
+                deleted, message = delete_list(conn, user, list_id)
+                if deleted:
+                    return message
             else:
-                print("Please pick a number from the list.")
+                message = "Please pick a number from the list."
         else:
             print("\n1. Price history of a stock")
             print("0. Back")
             choice = input("Choose: ").strip()
             if choice == "0":
-                return
+                return ""
             elif choice == "1":
-                list_history(conn, list_id)
+                message = list_history(conn, list_id)
             else:
-                print("Please pick a number from the list.")
+                message = "Please pick a number from the list."
 
 
 def menu(conn, user):
+    message = ""
     while True:
+        clear_screen()
+        if message:
+            print(f"\n{message}")
+            message = ""
+
         print("\n=== Stock Lists ===")
         print("1. See my stock lists")
         print("2. Lists shared with me")
@@ -358,12 +370,12 @@ def menu(conn, user):
         if choice == "0":
             return
         elif choice == "1":
-            show_my_lists(conn, user)
+            message = show_my_lists(conn, user)
         elif choice == "2":
-            show_shared_lists(conn, user)
+            message = show_shared_lists(conn, user)
         elif choice == "3":
-            show_public_lists(conn, user)
+            message = show_public_lists(conn, user)
         elif choice == "4":
-            create_list(conn, user)
+            message = create_list(conn, user)
         else:
-            print("Please pick a number from the list.")
+            message = "Please pick a number from the list."

@@ -1,0 +1,111 @@
+1. Deposit cash
+2. Withdraw cash
+3. Move cash to another portfolio
+4. Buy stock
+5. Sell stock
+6. Recent transactions
+7. Price history of a holding
+0. Back
+Choose: 7
+Stocks in this portfolio: AAPL
+Which stock? AAPL
+
+AAPL has prices from 2013-02-08 to 2018-02-07.
+Time range, counted back from the last day:
+1. Last 1 week
+2. Last 1 month
+3. Last 3 months
+4. Last 1 year
+5. Last 5 years
+6. Choose my own dates
+7. Everything
+Choose: 7
+
+AAPL prices, 2013-02-08 to 2018-02-07 (1259 days)
+Date              Open      High       Low     Close        Volume
+2013-02-08       67.71     68.40     66.89     67.85   158,168,416
+2013-02-11       68.07     69.28     67.61     68.56   129,029,425
+2013-02-12       68.50     68.91     66.82     66.84   151,829,363
+2013-02-13       66.74     67.66     66.17     66.72   118,721,995
+2013-02-14       66.36     67.38     66.29     66.66    88,809,154
+2013-02-15       66.98     67.17     65.70     65.74    97,924,631
+2013-02-19       65.87     66.10     64.84     65.71   108,854,046
+2013-02-20       65.38     65.38     64.11     64.12   118,891,367
+2013-02-21       63.71     64.17     63.26     63.72   111,596,821
+2013-02-22       64.18     64.51     63.80     64.40    82,583,823
+...         (1239 more days, see the graph)
+2018-01-25      174.50    174.95    170.53    171.11    41,529,004
+2018-01-26      172.00    172.00    170.06    171.51    39,143,011
+2018-01-29      170.16    170.16    167.07    167.96    50,640,406
+2018-01-30      165.52    167.37    164.70    166.97    46,048,185
+2018-01-31      166.87    168.44    166.50    167.43    32,478,930
+2018-02-01      167.16    168.62    166.76    167.78    47,230,787
+2018-02-02      166.00    166.80    160.10    160.50    86,593,825
+2018-02-05      159.10    163.88    156.00    156.49    72,738,522
+2018-02-06      154.83    163.72    154.00    163.03    68,243,838
+2018-02-07      163.08    163.40    159.07    159.54    51,608,580
+
+Lowest close: 55.79   Highest close: 179.26
+Traceback (most recent call last):
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/app/main.py", line 70, in <module>
+    main()
+    ~~~~^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/app/main.py", line 64, in main
+    logged_in_menu(conn, user)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/app/main.py", line 43, in logged_in_menu
+    run_menu(conn, user, MENUS[int(choice) - 1][1])
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/app/main.py", line 30, in run_menu
+    module.menu(conn, user)
+    ~~~~~~~~~~~^^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/app/portfolio.py", line 355, in menu
+    portfolio_menu(conn, user, pid)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/app/portfolio.py", line 335, in portfolio_menu
+    holding_history(conn, pid)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/app/portfolio.py", line 308, in holding_history
+    prices.show_history(conn, symbol)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/app/prices.py", line 186, in show_history
+    path = plotting.save_line_chart(
+        f"{symbol}_{rows[0][0]}_{rows[-1][0]}.png",
+    ...<2 lines>...
+        [float(c) for c in closes],
+    )
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/app/plotting.py", line 28, in save_line_chart
+    fig.savefig(path, dpi=120)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/.venv/lib/python3.14/site-packages/matplotlib/figure.py", line 3515, in savefig
+    self.canvas.print_figure(fname, **kwargs)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/.venv/lib/python3.14/site-packages/matplotlib/backend_bases.py", line 2289, in print_figure
+    result = print_method(
+        filename,
+    ...<3 lines>...
+        bbox_inches_restore=_bbox_inches_restore,
+        **kwargs)
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/.venv/lib/python3.14/site-packages/matplotlib/backend_bases.py", line 2146, in <lambda>
+    print_method = functools.wraps(meth)(lambda *args, **kwargs: meth(
+                                                                 ~~~~^
+        *args, **{k: v for k, v in kwargs.items() if k not in skip}))
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/.venv/lib/python3.14/site-packages/matplotlib/backends/backend_agg.py", line 537, in print_png
+    self._print_pil(filename_or_obj, "png", pil_kwargs, metadata)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/.venv/lib/python3.14/site-packages/matplotlib/backends/backend_agg.py", line 486, in _print_pil
+    mpl.image.imsave(
+    ~~~~~~~~~~~~~~~~^
+        filename_or_obj, self.buffer_rgba(), format=fmt, origin="upper",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        dpi=self.figure.dpi, metadata=metadata, pil_kwargs=pil_kwargs)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/.venv/lib/python3.14/site-packages/matplotlib/image.py", line 1729, in imsave
+    image.save(fname, **pil_kwargs)
+    ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/home/w_kevin8888_gmail_com/cscc43-stock-network/.venv/lib/python3.14/site-packages/PIL/Image.py", line 2707, in save
+    fp = builtins.open(filename, "w+b")
+PermissionError: [Errno 13] Permission denied: '/data/plots/AAPL_2013-02-08_2018-02-07.png'
+
+Crashes when trying to view image
