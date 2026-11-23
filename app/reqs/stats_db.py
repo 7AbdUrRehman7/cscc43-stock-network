@@ -206,6 +206,7 @@ def get_collection_statistics(conn, symbols, start_date, end_date):
       - single_stats: dict[symbol -> (cov, beta, sample_days)]
       - pair_stats:   dict[(sym_a, sym_b) -> (covariance, correlation, sample_days)] with sym_a <= sym_b
     """
+    ensure_cache_tables(conn)
     clean_symbols = sorted(set(symbols))
     if not clean_symbols:
         return {}, {}
