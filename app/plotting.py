@@ -8,10 +8,22 @@ import matplotlib.pyplot as plt
 PLOT_DIR = os.environ.get("PLOT_DIR", "/data/plots")
 
 
+def _writable_plot_dir():
+    """Use PLOT_DIR if we can write there, otherwise a plots folder in the home folder."""
+    for folder in (PLOT_DIR, os.path.join(os.path.expanduser("~"), "plots")):
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError:
+            continue
+        if os.access(folder, os.W_OK):
+            return folder
+    return os.getcwd()
+
+
 def save_line_chart(filename, title, x, y, ylabel="Close price (USD)", extra_lines=None):
     """Save a line chart and return the file path.
     extra_lines: optional list of (label, x, y) drawn on the same chart."""
-    os.makedirs(PLOT_DIR, exist_ok=True)
+    plot_dir = _writable_plot_dir()
     fig, ax = plt.subplots(figsize=(10, 5))
     ax.plot(x, y, label="Close", linewidth=1.5)
     for label, ex, ey in extra_lines or []:
@@ -24,7 +36,7 @@ def save_line_chart(filename, title, x, y, ylabel="Close price (USD)", extra_lin
         ax.legend()
     fig.autofmt_xdate()
     fig.tight_layout()
-    path = os.path.join(PLOT_DIR, filename)
+    path = os.path.join(plot_dir, filename)
     fig.savefig(path, dpi=120)
     plt.close(fig)
     return path
