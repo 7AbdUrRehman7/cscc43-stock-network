@@ -3,6 +3,13 @@ from reqs import reviews_db
 import terminal_ui
 
 
+def _format_timestamps(created_at, edited_at):
+    stamp = created_at.strftime("%Y-%m-%d %H:%M")
+    if edited_at is not None:
+        stamp += f", edited {edited_at.strftime('%Y-%m-%d %H:%M')}"
+    return stamp
+
+
 def _write_or_edit_review(conn, user_id, list_id, existing_content):
     if existing_content is not None:
         print(f"\nCurrent review:\n{existing_content}")
@@ -32,7 +39,7 @@ def _delete_review_flow(conn, user_id, list_id, is_owner, reviews, has_my_review
         if pick is None:
             return msg
 
-        target_id, target_name, _ = pick
+        target_id, target_name, _, _, _ = pick
         if input(f"Delete review by {target_name}? (y/n): ").strip().lower() != "y":
             return "Cancelled."
 
@@ -65,7 +72,7 @@ def reviews_menu(conn, user, list_id):
         reviews = reviews_db.get_visible_reviews(conn, list_id, me, is_public, is_owner)
 
         my_review = None
-        for uid, _, content in reviews:
+        for uid, _, content, _, _ in reviews:
             if uid == me:
                 my_review = content
                 break
@@ -80,9 +87,10 @@ def reviews_menu(conn, user, list_id):
             print("(Private list — only you and the list owner can see your review)")
 
         if reviews:
-            for i, (uid, uname, content) in enumerate(reviews, 1):
+            for i, (uid, uname, content, created_at, edited_at) in enumerate(reviews, 1):
                 tag = " (you)" if uid == me else ""
-                print(f"\n{i}. {uname}{tag}:")
+                dates = _format_timestamps(created_at, edited_at)
+                print(f"\n{i}. {uname}{tag} ({dates}):")
                 print(f"   {content}")
         else:
             print("\nNo reviews yet.")

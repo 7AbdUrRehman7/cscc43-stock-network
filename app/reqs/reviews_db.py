@@ -1,10 +1,10 @@
 def get_visible_reviews(conn, list_id, user_id, is_public, is_owner):
-    """Return list of (reviewer_id, username, text) visible to user_id."""
+    """Return list of (reviewer_id, username, text, created_at, edited_at) visible to user_id."""
     with conn, conn.cursor() as cur:
         if is_public or is_owner:
             cur.execute(
                 """
-                SELECT r.user_id, a.username, r.text
+                SELECT r.user_id, a.username, r.text, r.created_at, r.edited_at
                 FROM Review r
                 JOIN Account a ON a.user_id = r.user_id
                 WHERE r.list_id = %s
@@ -15,7 +15,7 @@ def get_visible_reviews(conn, list_id, user_id, is_public, is_owner):
         else:
             cur.execute(
                 """
-                SELECT r.user_id, a.username, r.text
+                SELECT r.user_id, a.username, r.text, r.created_at, r.edited_at
                 FROM Review r
                 JOIN Account a ON a.user_id = r.user_id
                 WHERE r.list_id = %s
