@@ -27,11 +27,14 @@ def ask_shares(prompt):
     return int(text), ""
 
 
-def ask_portfolio_id(conn, user, prompt="Portfolio number: "):
+def ask_portfolio_id(conn, user, prompt="Portfolio number (or Enter to go back): "):
     """Ask for a portfolio id and make sure it belongs to this user."""
     text = input(prompt).strip()
+    if not text:
+        return None, ""
     if not text.isdigit():
         return None, "Please enter the portfolio number."
+    
     with conn, conn.cursor() as cur:
         cur.execute(
             "SELECT portfolio_id FROM Portfolio WHERE portfolio_id = %s AND user_id = %s",
@@ -39,6 +42,7 @@ def ask_portfolio_id(conn, user, prompt="Portfolio number: "):
         )
         if cur.fetchone() is None:
             return None, "You don't have a portfolio with that number."
+        
     return int(text), ""
 
 
@@ -315,11 +319,12 @@ def portfolio_statistics(conn, pid):
         row = cur.fetchone()
         if row is None:
             return "Portfolio not found."
-        
+
         name = row[0]
         cur.execute("SELECT symbol FROM Holds WHERE portfolio_id = %s ORDER BY symbol", (pid,))
         symbols = [r[0] for r in cur.fetchall()]
 
+    terminal_ui.clear_screen()
     return stats.show_collection_stats(conn, name, symbols)
 
 
@@ -330,12 +335,13 @@ def portfolio_prediction(conn, pid):
         symbols = [r[0] for r in cur.fetchall()]
     if not symbols:
         return "No stocks held yet."
-    
-    print("Stocks in this portfolio: " + ", ".join(symbols))
+
+    terminal_ui.clear_screen()
+    print("\nStocks in this portfolio: " + ", ".join(symbols))
     symbol = input("Which stock? ").strip().upper()
     if not symbol:
         return ""
-    
+
     if symbol not in symbols:
         return "That stock is not in this portfolio."
     return predict.show_prediction(conn, symbol)
@@ -412,9 +418,11 @@ def menu(conn, user):
             message = create_portfolio(conn, user)
         elif choice == "3":
             terminal_ui.clear_screen()
-            list_portfolios(conn, user)
-            pid, message = ask_portfolio_id(conn, user)
-            if pid is not None:
-                portfolio_menu(conn, user, pid)
+            if list_portfolios(conn, user):
+                pid, message = ask_portfolio_id(conn, user)
+                if pid is not None:
+                    portfolio_menu(conn, user, pid)
+            else:
+                message = "You have no portfolios yet."
         else:
             message = "Please pick a number from the list."
