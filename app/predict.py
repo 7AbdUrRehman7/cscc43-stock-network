@@ -70,7 +70,7 @@ def _compute_forecast(df, horizon_days):
 
 def show_prediction(conn, symbol):
     """Prompt for a future interval, compute price forecast, and render summary + chart."""
-    df = predict_db.get_recent_closes(conn, symbol, 253)
+    df = predict_db.get_recent_closes(conn, symbol, limit=253)
     if len(df) < 2:
         return f"Not enough historical price data to forecast '{symbol}'."
 
@@ -89,10 +89,11 @@ def show_prediction(conn, symbol):
     end_date = pred_dates[-1]
     end_close = float(pred_closes[-1])
     pct_change = ((end_close - last_close) / last_close) * 100.0
+    title = f"{symbol} Price Forecast ({label})"
 
     path = plotting.save_prediction_chart(
         f"{symbol}_forecast_{last_date}_{end_date}.png",
-        f"{symbol} Price Forecast ({label})",
+        title,
         hist_dates,
         hist_closes,
         pred_dates,
@@ -117,6 +118,17 @@ def show_prediction(conn, symbol):
             f"{upper_band[idx]:>14,.2f}"
         )
 
+    print()
+    plotting.show_prediction_chart(
+        title,
+        hist_dates,
+        hist_closes,
+        pred_dates,
+        pred_closes,
+        lower_band,
+        upper_band,
+    )
     print(f"\nGraph saved: {path}")
+    
     input("\nPress Enter to go back...")
     return ""

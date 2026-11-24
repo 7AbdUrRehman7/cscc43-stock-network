@@ -191,14 +191,21 @@ def show_history(conn, symbol=None):
             line(r)
 
     closes = [r[4] for r in rows]
-    print(f"\nLowest close: {min(closes):,.2f}   Highest close: {max(closes):,.2f}")
+    dates = [r[0] for r in rows]
+    float_closes = [float(c) for c in closes]
+    title = f"{symbol} close price, {rows[0][0]} to {rows[-1][0]}"
+
+    print(f"\nLowest close: {min(closes):,.2f}   Highest close: {max(closes):,.2f}\n")
+    plotting.show_line_chart(title, dates, float_closes)
+
     path = plotting.save_line_chart(
         f"{symbol}_{rows[0][0]}_{rows[-1][0]}.png",
-        f"{symbol} close price, {rows[0][0]} to {rows[-1][0]}",
-        [r[0] for r in rows],
-        [float(c) for c in closes],
+        title,
+        dates,
+        float_closes,
     )
-    print(f"Graph saved: {path}  (open it in VS Code)")
+    print(f"\nGraph saved: {path}  (open it in VS Code)")
+    
     if from_menu:
         input("\nPress Enter to go back...")
     return ""
