@@ -27,7 +27,7 @@ def _fmt_dates(dates):
 
 
 def _setup_terminal_plot(title, ylabel="Close price (USD)", height=18):
-    plx.clear_figure()
+    plx.clf()
     plx.theme("clear")
     plx.date_form("Y-m-d")
     width = min(shutil.get_terminal_size((100, 24)).columns, 100)
