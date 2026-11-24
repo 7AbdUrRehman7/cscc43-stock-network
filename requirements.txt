@@ -1,3 +1,5 @@
 psycopg2-binary
 bcrypt
 matplotlib
+pandas
+plotext==5.3.2

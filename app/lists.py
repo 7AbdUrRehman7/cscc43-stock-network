@@ -1,8 +1,10 @@
 from decimal import Decimal
 
 from reqs import lists_db
+import predict
 import prices
 import reviews
+import stats
 import terminal_ui
 
 
@@ -179,8 +181,11 @@ def list_history(conn, list_id):
     if not symbols:
         return "No stocks in this list yet."
 
-    print("Stocks in this list: " + ", ".join(symbols))
+    terminal_ui.clear_screen()
+    print("\nStocks in this list: " + ", ".join(symbols))
     symbol = input("Which stock? ").strip().upper()
+    if not symbol:
+        return ""
 
     if symbol not in symbols:
         return "That stock is not in this list."
@@ -190,6 +195,39 @@ def list_history(conn, list_id):
     input("\nPress Enter to go back...")
     return ""
 
+
+# ---------- Statistics and Predictions ----------
+
+
+def list_statistics(conn, user, list_id):
+    """Display COV, Beta, covariance, and correlation matrices for stocks in this list."""
+    header = lists_db.get_list_header(conn, list_id, user["user_id"])
+    if header is None:
+        return "List not found."
+
+    list_name = header[0]
+    symbols = lists_db.get_list_symbols(conn, list_id)
+    terminal_ui.clear_screen()
+    return stats.show_collection_stats(conn, list_name, symbols)
+
+
+def list_prediction(conn, list_id):
+    """Pick one of the stocks in this list and show its future price forecast."""
+    symbols = lists_db.get_list_symbols(conn, list_id)
+    if not symbols:
+        return "No stocks in this list yet."
+
+    terminal_ui.clear_screen()
+    print("\nStocks in this list: " + ", ".join(symbols))
+    symbol = input("Which stock? ").strip().upper()
+    if not symbol:
+        return ""
+
+    if symbol not in symbols:
+        return "That stock is not in this list."
+
+    return predict.show_prediction(conn, symbol)
+    
 
 # ---------- Sharing ----------
 def _make_public(conn, user, list_id, list_name):
@@ -311,9 +349,11 @@ def list_menu(conn, user, list_id):
             print("\n1. Add or update stock")
             print("2. Remove stock")
             print("3. Visibility & friend sharing")
-            print("4. Price history of a stock")
-            print("5. Reviews")
-            print("6. Delete stock list")
+            print("4. Price history")
+            print("5. Stock statistics")
+            print("6. Stock Predictions")
+            print("7. Reviews")
+            print("8. Delete stock list")
             print("0. Back")
             choice = input("Choose: ").strip()
             if choice == "0":
@@ -327,8 +367,12 @@ def list_menu(conn, user, list_id):
             elif choice == "4":
                 message = list_history(conn, list_id)
             elif choice == "5":
-                message = reviews.reviews_menu(conn, user, list_id)
+                message = list_statistics(conn, user, list_id)
             elif choice == "6":
+                message = list_prediction(conn, list_id)
+            elif choice == "7":
+                message = reviews.reviews_menu(conn, user, list_id)
+            elif choice == "8":
                 deleted, message = delete_list(conn, user, list_id)
                 if deleted:
                     return message
@@ -336,7 +380,9 @@ def list_menu(conn, user, list_id):
                 message = "Please pick a number from the list."
         else:
             print("\n1. Price history of a stock")
-            print("2. Reviews")
+            print("2. Stock statistics")
+            print("3. Predict future price of a stock")
+            print("4. Reviews")
             print("0. Back")
             choice = input("Choose: ").strip()
             if choice == "0":
@@ -344,6 +390,10 @@ def list_menu(conn, user, list_id):
             elif choice == "1":
                 message = list_history(conn, list_id)
             elif choice == "2":
+                message = list_statistics(conn, user, list_id)
+            elif choice == "3":
+                message = list_prediction(conn, list_id)
+            elif choice == "4":
                 message = reviews.reviews_menu(conn, user, list_id)
             else:
                 message = "Please pick a number from the list."

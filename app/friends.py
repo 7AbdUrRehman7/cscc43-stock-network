@@ -7,6 +7,7 @@ Tables used:
 Every query below is limited to the logged-in user, so nobody can see
 another person's friends or requests.
 """
+import terminal_ui
 
 WAIT_MINUTES = 5  # wait after a rejection or a removal before asking again
 
@@ -16,13 +17,10 @@ def _pair(a, b):
     return (a, b) if a < b else (b, a)
 
 
-def _numbered_pick(rows, prompt):
-    """Ask for a number from a printed list. Returns the chosen row or None."""
-    text = input(prompt).strip()
-    if not text.isdigit() or not (1 <= int(text) <= len(rows)):
-        print("Please pick a number from the list.")
-        return None
-    return rows[int(text) - 1]
+def _print_friends_list(friends):
+    print("\nYour friends:")
+    for i, (_, name) in enumerate(friends, 1):
+        print(f"{i}. {name}")
 
 
 # ---------- lists ----------
@@ -46,12 +44,12 @@ def get_friends(conn, user):
 def show_friends(conn, user):
     friends = get_friends(conn, user)
     if not friends:
-        print("\nYou have no friends yet.")
-        return friends
-    print("\nYour friends:")
-    for i, (_, name) in enumerate(friends, 1):
-        print(f"{i}. {name}")
-    return friends
+        return "You have no friends yet."
+
+    terminal_ui.clear_screen()
+    _print_friends_list(friends)
+    input("\nPress Enter to go back...")
+    return ""
 
 
 def get_received(conn, user):
@@ -80,35 +78,39 @@ def show_sent(conn, user):
             (user["user_id"],),
         )
         rows = cur.fetchall()
+
     if not rows:
-        print("\nYou have no waiting requests.")
-        return
+        return "You have no waiting requests."
+
+    terminal_ui.clear_screen()
     print("\nRequests you sent (waiting for an answer):")
     for name, when in rows:
         print(f"- {name}  (sent {when:%Y-%m-%d %H:%M})")
+    input("\nPress Enter to go back...")
+    return ""
 
 
 # ---------- send ----------
 def send_request(conn, user):
-    name = input("Username to send a request to: ").strip()
+    name = input("\nUsername to send a request to: ").strip()
     if not name:
-        return
+        return ""
+
     me = user["user_id"]
     with conn, conn.cursor() as cur:
         cur.execute("SELECT user_id FROM Account WHERE username = %s", (name,))
         row = cur.fetchone()
         if row is None:
-            print("No user with that username.")
-            return
+            return "No user with that username."
+
         other = row[0]
         if other == me:
-            print("You can't send a request to yourself.")
-            return
+            return "You can't send a request to yourself."
+
         a, b = _pair(me, other)
         cur.execute("SELECT 1 FROM Friends WHERE user_id1 = %s AND user_id2 = %s", (a, b))
         if cur.fetchone():
-            print(f"You and {name} are already friends.")
-            return
+            return f"You and {name} are already friends."
 
         # Look at old requests between the two of us, in both directions.
         cur.execute(
@@ -123,15 +125,12 @@ def send_request(conn, user):
         )
         for sender, status, seconds_left in cur.fetchall():
             if status == "pending" and sender == other:
-                print(f"{name} already sent you a request. Accept it under 'Requests I received'.")
-                return
+                return f"{name} already sent you a request. Accept it under 'Requests I received'."
             if status == "pending" and sender == me:
-                print(f"You already sent {name} a request. Wait for the answer.")
-                return
+                return f"You already sent {name} a request. Wait for the answer."
             # 5-minute wait: after a removal (either person) or after they rejected you
             if seconds_left > 0 and (status == "removed" or (status == "rejected" and sender == me)):
-                print(f"Please wait {int(seconds_left // 60) + 1} more minute(s) before asking {name} again.")
-                return
+                return f"Please wait {int(seconds_left // 60) + 1} more minute(s) before asking {name} again."
 
         # The database also enforces the rules: a new row, or an old
         # rejected/removed row older than 5 minutes turned back into pending.
@@ -148,28 +147,31 @@ def send_request(conn, user):
             (me, other, WAIT_MINUTES),
         )
         if cur.fetchone() is None:
-            print("The request could not be sent.")
-            return
-    print(f"Friend request sent to {name}.")
+            return "The request could not be sent."
+
+    return f"Friend request sent to {name}."
 
 
 # ---------- answer requests ----------
 def answer_requests(conn, user):
     rows = get_received(conn, user)
     if not rows:
-        print("\nNo requests waiting for you.")
-        return
+        return "No requests waiting for you."
+
+    terminal_ui.clear_screen()
     print("\nRequests you received:")
     for i, (_, name, when) in enumerate(rows, 1):
         print(f"{i}. {name}  (sent {when:%Y-%m-%d %H:%M})")
-    pick = _numbered_pick(rows, "Which request? (number): ")
+
+    pick, msg = terminal_ui.numbered_pick(rows, "Which request? (number): ")
     if pick is None:
-        return
+        return msg
+
     sender_id, name, _ = pick
     action = input(f"Accept or reject {name}? (a/r): ").strip().lower()
     if action not in ("a", "r"):
-        print("Please type a or r.")
-        return
+        return "Please type a or r."
+
     me = user["user_id"]
     with conn, conn.cursor() as cur:
         new_status = "accepted" if action == "a" else "rejected"
@@ -179,36 +181,42 @@ def answer_requests(conn, user):
             (new_status, sender_id, me),
         )
         if cur.fetchone() is None:
-            print("That request is no longer waiting.")
-            return
+            return "That request is no longer waiting."
+
         if action == "a":
             a, b = _pair(me, sender_id)
             cur.execute(
                 "INSERT INTO Friends (user_id1, user_id2) VALUES (%s, %s) ON CONFLICT DO NOTHING",
                 (a, b),
             )
-    print(f"You are now friends with {name}." if action == "a" else f"Request from {name} rejected.")
+
+    return f"You are now friends with {name}." if action == "a" else f"Request from {name} rejected."
 
 
 # ---------- remove ----------
 def remove_friend(conn, user):
-    friends = show_friends(conn, user)
+    friends = get_friends(conn, user)
     if not friends:
-        return
-    pick = _numbered_pick(friends, "Which friend to remove? (number): ")
+        return "You have no friends yet."
+
+    terminal_ui.clear_screen()
+    _print_friends_list(friends)
+
+    pick, msg = terminal_ui.numbered_pick(friends, "Which friend to remove? (number): ")
     if pick is None:
-        return
+        return msg
+
     friend_id, name = pick
     if input(f"Remove {name} from your friends? (y/n): ").strip().lower() != "y":
-        print("Cancelled.")
-        return
+        return "Cancelled."
+
     me = user["user_id"]
     a, b = _pair(me, friend_id)
     with conn, conn.cursor() as cur:
         cur.execute("DELETE FROM Friends WHERE user_id1 = %s AND user_id2 = %s RETURNING 1", (a, b))
         if cur.fetchone() is None:
-            print("You are not friends with that person.")
-            return
+            return "You are not friends with that person."
+
         # Keep a record so the 5-minute wait can be checked.
         cur.execute(
             "UPDATE FriendRequest SET status = 'removed', updated_at = now() "
@@ -216,13 +224,20 @@ def remove_friend(conn, user):
             "OR (sender_id = %s AND receiver_id = %s))",
             (me, friend_id, friend_id, me),
         )
-    print(f"{name} was removed from your friends. You can send a new request in {WAIT_MINUTES} minutes.")
+
+    return f"{name} was removed from your friends. You can send a new request in {WAIT_MINUTES} minutes."
 
 
 # ---------- menu ----------
 def menu(conn, user):
+    message = ""
     while True:
         waiting = len(get_received(conn, user))
+        terminal_ui.clear_screen()
+        if message:
+            print(f"\n{message}")
+            message = ""
+
         print("\n=== Friends ===")
         print("1. My friends")
         print(f"2. Requests I received ({waiting} waiting)")
@@ -234,14 +249,14 @@ def menu(conn, user):
         if choice == "0":
             return
         elif choice == "1":
-            show_friends(conn, user)
+            message = show_friends(conn, user)
         elif choice == "2":
-            answer_requests(conn, user)
+            message = answer_requests(conn, user)
         elif choice == "3":
-            show_sent(conn, user)
+            message = show_sent(conn, user)
         elif choice == "4":
-            send_request(conn, user)
+            message = send_request(conn, user)
         elif choice == "5":
-            remove_friend(conn, user)
+            message = remove_friend(conn, user)
         else:
-            print("Please pick a number from the list.")
+            message = "Please pick a number from the list."
