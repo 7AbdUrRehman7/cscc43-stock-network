@@ -1,4 +1,4 @@
-# """Shared helper that saves a line graph as a PNG file (used by prices, predictions...)."""
+"""Shared helper that saves a line graph as a PNG file and renders it in the terminal."""
 import os
 import shutil
 import matplotlib
@@ -9,6 +9,7 @@ import matplotlib.dates as mdates
 import plotext as plx
 
 PLOT_DIR = os.environ.get("PLOT_DIR", "/data/plots")
+
 
 def _writable_plot_dir():
     """Use PLOT_DIR if we can write there, otherwise a plots folder in the home folder."""
@@ -22,25 +23,7 @@ def _writable_plot_dir():
     return os.getcwd()
 
 
-def _fmt_dates(dates):
-    return [d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d) for d in dates]
-
-
-def _setup_terminal_plot(title, ylabel="Close price (USD)", height=18):
-    plx.clf()
-    plx.theme("clear")
-    plx.date_form("Y-m-d")
-    width = min(shutil.get_terminal_size((100, 24)).columns, 100)
-    plx.plotsize(width, height)
-    plx.title(title)
-    plx.xlabel("Date")
-    plx.ylabel(ylabel)
-
-
-def save_line_chart(filename, title, x, y, ylabel="Close price (USD)", extra_lines=None):
-    """Save a line chart and return the file path.
-    extra_lines: optional list of (label, x, y) drawn on the same chart."""
-    plot_dir = _writable_plot_dir()
+def _build_line_figure(title, x, y, ylabel="Close price (USD)", extra_lines=None):
     fig, ax = plt.subplots(figsize=(10, 5))
     ax.plot(x, y, label="Close", linewidth=1.5)
     for label, ex, ey in extra_lines or []:
@@ -53,14 +36,10 @@ def save_line_chart(filename, title, x, y, ylabel="Close price (USD)", extra_lin
         ax.legend()
     fig.autofmt_xdate()
     fig.tight_layout()
-    path = os.path.join(plot_dir, filename)
-    fig.savefig(path, dpi=120)
-    plt.close(fig)
-    return path
+    return fig
 
 
-def save_prediction_chart(
-    filename,
+def _build_prediction_figure(
     title,
     hist_dates,
     hist_closes,
@@ -69,8 +48,6 @@ def save_prediction_chart(
     lower_band,
     upper_band,
 ):
-    """Save a combined historical + forecast line chart and return the file path."""
-    plot_dir = _writable_plot_dir()
     fig, ax = plt.subplots(figsize=(10, 5))
 
     ax.plot(hist_dates, hist_closes, label="Close", linewidth=1.5)
@@ -107,19 +84,65 @@ def save_prediction_chart(
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
     fig.autofmt_xdate()
     fig.tight_layout()
-    path = os.path.join(plot_dir, filename)
-    fig.savefig(path, dpi=120)
-    plt.close(fig)
-    return path
+    return fig
+
+
+def _show_mpl_figure(fig, height=18):
+    try:
+        width = min(shutil.get_terminal_size((100, 24)).columns, 100)
+        term_fig = plx.matplotlib(fig)
+        term_fig.plot_size(width, height)
+        term_fig.show()
+    finally:
+        plt.close(fig)
+
+
+def save_line_chart(filename, title, x, y, ylabel="Close price (USD)", extra_lines=None):
+    """Save a line chart and return the file path.
+    extra_lines: optional list of (label, x, y) drawn on the same chart."""
+    plot_dir = _writable_plot_dir()
+    fig = _build_line_figure(title, x, y, ylabel=ylabel, extra_lines=extra_lines)
+    try:
+        path = os.path.join(plot_dir, filename)
+        fig.savefig(path, dpi=120)
+        return path
+    finally:
+        plt.close(fig)
+
+
+def save_prediction_chart(
+    filename,
+    title,
+    hist_dates,
+    hist_closes,
+    pred_dates,
+    pred_closes,
+    lower_band,
+    upper_band,
+):
+    """Save a combined historical + forecast line chart and return the file path."""
+    plot_dir = _writable_plot_dir()
+    fig = _build_prediction_figure(
+        title,
+        hist_dates,
+        hist_closes,
+        pred_dates,
+        pred_closes,
+        lower_band,
+        upper_band,
+    )
+    try:
+        path = os.path.join(plot_dir, filename)
+        fig.savefig(path, dpi=120)
+        return path
+    finally:
+        plt.close(fig)
 
 
 def show_line_chart(title, x, y, ylabel="Close price (USD)", extra_lines=None):
     """Render a line chart directly in the terminal."""
-    _setup_terminal_plot(title, ylabel=ylabel)
-    plx.plot(_fmt_dates(x), [float(v) for v in y], label="Close", color="blue", marker="braille")
-    for label, ex, ey in extra_lines or []:
-        plx.plot(_fmt_dates(ex), [float(v) for v in ey], label=label, color="orange", marker="dot")
-    plx.show()
+    fig = _build_line_figure(title, x, y, ylabel=ylabel, extra_lines=extra_lines)
+    _show_mpl_figure(fig)
 
 
 def show_prediction_chart(
@@ -132,18 +155,13 @@ def show_prediction_chart(
     upper_band,
 ):
     """Render a combined historical + forecast chart with ±1σ bounds in the terminal."""
-    _setup_terminal_plot(title)
-
-    hist_x = _fmt_dates(hist_dates)
-    hist_y = [float(v) for v in hist_closes]
-
-    bridge_x = [hist_x[-1]] + _fmt_dates(pred_dates)
-    bridge_pred = [hist_y[-1]] + [float(v) for v in pred_closes]
-    bridge_low = [hist_y[-1]] + [float(v) for v in lower_band]
-    bridge_high = [hist_y[-1]] + [float(v) for v in upper_band]
-
-    plx.plot(hist_x, hist_y, label="Close", color="blue", marker="braille")
-    plx.plot(bridge_x, bridge_pred, label="Projected close", color="orange", marker="braille")
-    plx.plot(bridge_x, bridge_high, label="+1σ bound", color="gray", marker="dot")
-    plx.plot(bridge_x, bridge_low, label="-1σ bound", color="gray", marker="dot")
-    plx.show()
+    fig = _build_prediction_figure(
+        title,
+        hist_dates,
+        hist_closes,
+        pred_dates,
+        pred_closes,
+        lower_band,
+        upper_band,
+    )
+    _show_mpl_figure(fig)
