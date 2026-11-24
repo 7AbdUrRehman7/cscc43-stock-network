@@ -15,12 +15,7 @@ def filter_existing_symbols(conn, symbols):
             (list(set(symbols)),),
         )
         return [r[0] for r in cur.fetchall()]
-
-
-# The statistics are worked out inside the database (SQL), not in Python.
-# They read the saved tables DailyReturn and MarketReturn (db/speedup.sql),
-# which hold each stock's daily return and the market's average daily return.
-
+    
 
 def _compute_and_cache_single_stats(conn, missing_symbols, start_date, end_date):
     """Work out COV and Beta in SQL and store them in StockStatCache."""

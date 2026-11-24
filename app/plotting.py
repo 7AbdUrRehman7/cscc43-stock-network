@@ -4,6 +4,7 @@ import matplotlib
 
 matplotlib.use("Agg")  # draw to a file, no window needed
 import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
 
 PLOT_DIR = os.environ.get("PLOT_DIR", "/data/plots")
 
@@ -34,6 +35,60 @@ def save_line_chart(filename, title, x, y, ylabel="Close price (USD)", extra_lin
     ax.grid(True, alpha=0.3)
     if extra_lines:
         ax.legend()
+    fig.autofmt_xdate()
+    fig.tight_layout()
+    path = os.path.join(plot_dir, filename)
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+    return path
+
+
+def save_prediction_chart(
+    filename,
+    title,
+    hist_dates,
+    hist_closes,
+    pred_dates,
+    pred_closes,
+    lower_band,
+    upper_band,
+):
+    """Save a combined historical + forecast line chart and return the file path."""
+    plot_dir = _writable_plot_dir()
+    fig, ax = plt.subplots(figsize=(10, 5))
+
+    ax.plot(hist_dates, hist_closes, label="Close", linewidth=1.5)
+
+    bridge_dates = [hist_dates[-1]] + list(pred_dates)
+    bridge_pred = [hist_closes[-1]] + list(pred_closes)
+    bridge_low = [hist_closes[-1]] + list(lower_band)
+    bridge_high = [hist_closes[-1]] + list(upper_band)
+
+    ax.plot(
+        bridge_dates,
+        bridge_pred,
+        label="Projected close",
+        color="#ff7f0e",
+        linestyle="--",
+        linewidth=1.5,
+    )
+    ax.fill_between(
+        bridge_dates,
+        bridge_low,
+        bridge_high,
+        color="#ff7f0e",
+        alpha=0.18,
+        label="±1σ range",
+    )
+
+    ax.axvline(hist_dates[-1], color="gray", linestyle=":", linewidth=1)
+    ax.set_title(title)
+    ax.set_xlabel("Date")
+    ax.set_ylabel("Close price (USD)")
+    ax.grid(True, alpha=0.3)
+    ax.legend(loc="best")
+
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
     fig.autofmt_xdate()
     fig.tight_layout()
     path = os.path.join(plot_dir, filename)

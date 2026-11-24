@@ -1,6 +1,7 @@
 """Portfolios: cash, buy and sell (Abd)."""
 from decimal import Decimal, InvalidOperation
 
+import predict
 import prices
 import stats
 import terminal_ui
@@ -317,6 +318,24 @@ def portfolio_statistics(conn, pid):
     return stats.show_collection_stats(conn, name, symbols)
 
 
+def portfolio_prediction(conn, pid):
+    """Pick one of the stocks in this portfolio and show its future price forecast."""
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT symbol FROM Holds WHERE portfolio_id = %s ORDER BY symbol", (pid,))
+        symbols = [r[0] for r in cur.fetchall()]
+    if not symbols:
+        return "No stocks held yet."
+    
+    print("Stocks in this portfolio: " + ", ".join(symbols))
+    symbol = input("Which stock? ").strip().upper()
+    if not symbol:
+        return ""
+    
+    if symbol not in symbols:
+        return "That stock is not in this portfolio."
+    return predict.show_prediction(conn, symbol)
+
+
 # ---------- menus ----------
 def portfolio_menu(conn, user, pid):
     message = ""
@@ -335,6 +354,7 @@ def portfolio_menu(conn, user, pid):
         print("6. Recent transactions")
         print("7. Price history of a holding")
         print("8. Stock statistics")
+        print("9. Predict future price of a holding")
         print("0. Back")
         choice = input("Choose: ").strip()
         if choice == "0":
@@ -355,6 +375,8 @@ def portfolio_menu(conn, user, pid):
             message = holding_history(conn, pid)
         elif choice == "8":
             message = portfolio_statistics(conn, pid)
+        elif choice == "9":
+            message = portfolio_prediction(conn, pid)
         else:
             message = "Please pick a number from the list."
 

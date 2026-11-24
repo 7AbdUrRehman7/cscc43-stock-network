@@ -14,7 +14,6 @@ MENUS = [
     ("Friends",              "friends"),     # Abd
     ("Stock lists",          "lists"),       # Kevin
     ("Stock statistics",     "stats"),       # Kevin
-    ("Price prediction",     "predict"),     # Kevin
 ]
 
 
