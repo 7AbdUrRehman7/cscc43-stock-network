@@ -221,10 +221,10 @@ def menu(conn, user):
             message = ""
 
         print("\n=== Stock prices ===")
-        print(
-            "1. See price history (table and graph)\n2. Add a new daily price\n"
-            "3. Search for a stock\n0. Back"
-        )
+        print("1. See price history (table and graph)")
+        print("2. Add a new daily price")
+        print("3. Search for a stock")
+        print("0. Back")
         choice = input("Choose: ").strip()
         if choice == "0":
             return

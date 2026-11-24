@@ -293,10 +293,15 @@ def holding_history(conn, pid):
         symbols = [r[0] for r in cur.fetchall()]
     if not symbols:
         return "No stocks held yet."
-    print("Stocks in this portfolio: " + ", ".join(symbols))
-    symbol = input("Which stock? ").strip().upper()
+
+    terminal_ui.clear_screen()
+    print("\nStocks in this portfolio: " + ", ".join(symbols))
+    symbol = input("Choose a stock to view: ").strip().upper()
+    if not symbol:
+        return ""
     if symbol not in symbols:
         return "That stock is not in this portfolio."
+
     terminal_ui.clear_screen()
     prices.show_history(conn, symbol)
     input("\nPress Enter to go back...")
