@@ -11,7 +11,6 @@ MAX_FORECAST_DAYS = 365
 
 
 def ask_dates(first_date, last_date):
-    """Prompt for data cutoff date and target end date. Returns (start_date, end_date, err_msg)."""
     print(f"\nAvailable historical data: {first_date} to {last_date}")
     dates = []
     for label in ("Start / data cutoff", "End / target"):

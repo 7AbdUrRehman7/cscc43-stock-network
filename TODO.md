@@ -5,7 +5,6 @@
 - Reviews: write, change, and delete a review on a list - Done
 - Extra credit: make the app easier and nicer to use - Made UI improvements, idk what else to do
 
- when someone shares a public list with a friend, it silently becomes a shared list. If you have time, add a short "this will make it shared, continue?" question.
  also i rmbr you said you'd do more polish on the graphs part, and we also need your appendix for the interface extra credit. 
 
 ## Abd-Ur-Rehman:

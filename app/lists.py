@@ -46,7 +46,7 @@ def open_list(conn, user):
     return msg
 
 
-def _print_other_lists(conn, user, rows, empty_msg):
+def print_other_lists(conn, user, rows, empty_msg):
     if not rows:
         return empty_msg
 
@@ -75,12 +75,12 @@ def show_my_lists(conn, user):
 
 def show_shared_lists(conn, user):
     rows = lists_db.get_shared_lists(conn, user["user_id"])
-    return _print_other_lists(conn, user, rows, "No friends have shared a private list with you.")
+    return print_other_lists(conn, user, rows, "No friends have shared a private list with you.")
 
 
 def show_public_lists(conn, user):
     rows = lists_db.get_public_lists(conn)
-    return _print_other_lists(conn, user, rows, "No public stock lists available.")
+    return print_other_lists(conn, user, rows, "No public stock lists available.")
 
 
 def show_list_details(conn, user, list_id):
@@ -240,11 +240,18 @@ def _make_private(conn, user, list_id, list_name):
     return f"'{list_name}' is now Private (all friend shares cleared)."
 
 
-def _share_with_friend(conn, user, list_id, list_name):
+def _share_with_friend(conn, user, list_id, list_name, is_public):
     me = user["user_id"]
     candidates = lists_db.get_share_candidates(conn, list_id, me)
     if not candidates:
         return "No additional friends available to share with."
+
+    if is_public:
+        confirm = input(
+            "\nThis list is currently Public. Sharing with a friend will make it a Shared list. Continue? (y/n): "
+        ).strip().lower()
+        if confirm != "y":
+            return "Cancelled."
 
     print("\nFriends you can share with:")
     for i, (_, uname) in enumerate(candidates, 1):
@@ -326,7 +333,7 @@ def sharing_menu(conn, user, list_id):
         elif choice == "2":
             message = _make_private(conn, user, list_id, list_name)
         elif choice == "3":
-            message = _share_with_friend(conn, user, list_id, list_name)
+            message = _share_with_friend(conn, user, list_id, list_name, is_public)
         elif choice == "4":
             message = _unshare_with_friend(conn, list_id, list_name, shared_friends)
         else:
