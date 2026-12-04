@@ -70,6 +70,11 @@ def add_price(conn):
     symbol = input("Stock symbol: ").strip().upper()
     if not symbol:
         return ""
+    # Only stocks that already exist can get a new price.
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM Stock WHERE symbol = %s", (symbol,))
+        if cur.fetchone() is None:
+            return f"'{symbol}' is not a known stock."
     day, msg = ask_date("Date")
     if day is None:
         return msg
@@ -90,13 +95,6 @@ def add_price(conn):
         return "Open and close must be between low and high."
 
     with conn, conn.cursor() as cur:
-        cur.execute("SELECT 1 FROM Stock WHERE symbol = %s", (symbol,))
-        if cur.fetchone() is None:
-            answer = input(f"'{symbol}' is not in the system. Add it as a new stock? (y/n): ")
-            if answer.strip().lower() != "y":
-                return ""
-            name = input("Company name: ").strip() or symbol
-            cur.execute("INSERT INTO Stock (symbol, company_name) VALUES (%s, %s)", (symbol, name))
         cur.execute(
             "INSERT INTO DailyPrice (symbol, date, open, high, low, close, volume) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING date",
@@ -205,7 +203,7 @@ def show_history(conn, symbol=None):
         float_closes,
     )
     print(f"\nGraph saved: {path}  (open it in VS Code)")
-    
+
     if from_menu:
         input("\nPress Enter to go back...")
     return ""
