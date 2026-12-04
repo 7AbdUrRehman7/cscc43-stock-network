@@ -1,9 +1,9 @@
 ## Kevin:
-- Stock statistic - Numbers about stocks, worked out inside the database: how risky a stock is, how it moves with the market, and how two stocks move together - Did the cov, beta, cor, stuff
+- Stock statistic - Numbers about stocks, worked out inside the database: how risky a stock is, how it moves with the market, and how two stocks move together - Did the cov, beta, cor, stuff - Done
 - Guess future prices and show them as a graph - Done
 - Stock lists: private, shared with friends, or public - Done
 - Reviews: write, change, and delete a review on a list - Done
-- Extra credit: make the app easier and nicer to use - Made UI improvements, idk what else to do
+- Extra credit: make the app easier and nicer to use - Made UI improvements
 
 ## Abd-Ur-Rehman:
 - Make the database tables and load the stock data
