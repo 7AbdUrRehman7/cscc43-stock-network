@@ -248,7 +248,7 @@ def _share_with_friend(conn, user, list_id, list_name, is_public):
 
     if is_public:
         confirm = input(
-            "\nThis list is currently Public. Sharing with a friend will make it a Shared list. Continue? (y/n): "
+            "\nThis list is currently Public. Sharing with a friend will make it non Public. Continue? (y/n): "
         ).strip().lower()
         if confirm != "y":
             return "Cancelled."

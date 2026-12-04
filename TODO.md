@@ -3,9 +3,7 @@
 - Guess future prices and show them as a graph - Done
 - Stock lists: private, shared with friends, or public - Done
 - Reviews: write, change, and delete a review on a list - Done
-- Extra credit: make the app easier and nicer to use - Made UI improvements, idk what else to do
-
- also i rmbr you said you'd do more polish on the graphs part, and we also need your appendix for the interface extra credit. 
+- Extra credit: make the app easier and nicer to use - Made UI improvements
 
 ## Abd-Ur-Rehman:
 - Make the database tables and load the stock data
